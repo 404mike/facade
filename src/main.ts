@@ -270,7 +270,12 @@ function renderSettings(): void {
       <option value="responsive" ${cfg.mode === "responsive" ? "selected" : ""}>Responsive — always answer, match the guest's tone</option>
     </select>
     <label>Anthropic model</label>
-    <input type="text" id="cfg-amodel" value="${cfg.anthropicModel}" />
+    <input type="text" id="cfg-amodel" value="${cfg.anthropicModel}" list="anthropic-models" />
+    <datalist id="anthropic-models">
+      <option value="claude-opus-5"></option>
+      <option value="claude-sonnet-5"></option>
+      <option value="claude-haiku-4-5"></option>
+    </datalist>
     <label>Anthropic API key</label>
     <input type="password" id="cfg-akey" placeholder="${key ? "•••••••• (saved)" : "sk-ant-…"}" autocomplete="off" />
     <div class="note">Stored only in this browser's localStorage; sent only to api.anthropic.com.</div>
@@ -279,11 +284,11 @@ function renderSettings(): void {
     <div class="row">
       <div>
         <label>Ollama model</label>
-        <input type="text" id="cfg-omodel" value="${cfg.ollamaModel}" list="ollama-models" />
-        <datalist id="ollama-models"></datalist>
+        <select id="cfg-omodel"></select>
       </div>
-      <button id="cfg-refresh" class="ghost">List models</button>
+      <button id="cfg-refresh" class="ghost" title="Refresh the model list">↻</button>
     </div>
+    <div class="note" id="cfg-onote"></div>
     <label>Scenario</label>
     <select id="cfg-scenario">
       ${listScenarios()
@@ -300,17 +305,44 @@ function renderSettings(): void {
     </div>
   `;
 
-  settingsEl.querySelector<HTMLButtonElement>("#cfg-refresh")!.onclick = async () => {
-    const url = settingsEl.querySelector<HTMLInputElement>("#cfg-ourl")!.value;
-    const list = settingsEl.querySelector<HTMLDataListElement>("#ollama-models")!;
+  const modelSelect = settingsEl.querySelector<HTMLSelectElement>("#cfg-omodel")!;
+  const modelNote = settingsEl.querySelector<HTMLElement>("#cfg-onote")!;
+  const urlInput = settingsEl.querySelector<HTMLInputElement>("#cfg-ourl")!;
+
+  function fillModels(models: string[]): void {
+    const wanted = modelSelect.value || cfg.ollamaModel;
+    const names = models.length ? [...models] : [];
+    if (wanted && !names.includes(wanted)) names.unshift(wanted);
+    modelSelect.innerHTML = names
+      .map((m) => `<option value="${m}" ${m === wanted ? "selected" : ""}>${m}</option>`)
+      .join("");
+  }
+
+  let refreshSeq = 0;
+  async function refreshModels(): Promise<void> {
+    const seq = ++refreshSeq; // stale responses must not clobber newer ones
+    modelNote.textContent = "Looking for local models…";
     try {
-      const models = await listOllamaModels(url);
-      list.innerHTML = models.map((m) => `<option value="${m}"></option>`).join("");
-      showCaption(models.length ? `Ollama models: ${models.join(", ")}` : "Ollama is up but has no models pulled.");
-    } catch (err) {
-      showCaption(`Could not list Ollama models: ${err instanceof Error ? err.message : err}`);
+      // embedding-only models can't perform NPCs
+      const models = (await listOllamaModels(urlInput.value.trim())).filter(
+        (m) => !/embed/i.test(m),
+      );
+      if (seq !== refreshSeq) return;
+      fillModels(models);
+      modelNote.textContent = models.length
+        ? ""
+        : "Ollama is running but has no chat models — try: ollama pull qwen2.5vl:7b";
+    } catch {
+      if (seq !== refreshSeq) return;
+      fillModels([]);
+      modelNote.textContent = `Ollama unreachable at ${urlInput.value.trim()} — is \`ollama serve\` running?`;
     }
-  };
+  }
+
+  fillModels([]); // show the saved choice immediately, then refresh live
+  void refreshModels();
+  settingsEl.querySelector<HTMLButtonElement>("#cfg-refresh")!.onclick = () => void refreshModels();
+  urlInput.onchange = () => void refreshModels();
   settingsEl.querySelector<HTMLButtonElement>("#cfg-cancel")!.onclick = () =>
     settingsEl.classList.add("hidden");
   settingsEl.querySelector<HTMLButtonElement>("#cfg-apply")!.onclick = () => {
@@ -318,7 +350,7 @@ function renderSettings(): void {
     cfg.mode = settingsEl.querySelector<HTMLSelectElement>("#cfg-mode")!.value as Config["mode"];
     cfg.anthropicModel = settingsEl.querySelector<HTMLInputElement>("#cfg-amodel")!.value.trim();
     cfg.ollamaUrl = settingsEl.querySelector<HTMLInputElement>("#cfg-ourl")!.value.trim();
-    cfg.ollamaModel = settingsEl.querySelector<HTMLInputElement>("#cfg-omodel")!.value.trim();
+    cfg.ollamaModel = settingsEl.querySelector<HTMLSelectElement>("#cfg-omodel")!.value.trim();
     cfg.showMeters = settingsEl.querySelector<HTMLInputElement>("#cfg-meters")!.checked;
     const newKey = settingsEl.querySelector<HTMLInputElement>("#cfg-akey")!.value.trim();
     if (newKey) setAnthropicKey(newKey);
