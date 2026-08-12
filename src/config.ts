@@ -20,7 +20,7 @@ const API_KEY = "facade.anthropicKey";
 export const DEFAULTS: Config = {
   brain: "scripted",
   anthropicModel: "claude-opus-5",
-  ollamaModel: "gemma2:2b",
+  ollamaModel: "qwen2.5vl:7b",
   ollamaUrl: "http://localhost:11434",
   showMeters: true,
   scenario: "the-original-flat",

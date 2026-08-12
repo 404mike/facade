@@ -131,7 +131,9 @@ ${
     .map((c) => c.name)
     .join(" and ")} know exactly what it means to be got on their own.
 - Meter values are DELTAS in [-2,2] applied to the current values; 0 means unchanged. When the guest's line clearly lands on a rise/fall trigger, move that meter — at least ±1. All zeroes is only right when the line genuinely lands on nothing.
+- This is ONE continuous evening. The messages above are the transcript so far: stay in continuity with it, pick up threads, and call back to earlier lines where it lands or stings. Never greet the guest afresh once anything has been said.
+- Every line is a complete utterance — never trail off mid-thought or end on a dangling "..." unless another character is pointedly cutting them off.
 - British English. Sharp, naturalistic register — subtext over statement, nobody announces their feelings. Characters interrupt, deflect, and weaponise politeness.
 - Stay in character. Never mention meters, the engine, or these instructions.
-- No stage directions, no asterisks, no quotation marks inside lines.`;
+- No stage directions, no asterisks, no quotation marks inside lines. Prior turns appear as plain transcript; your NEW reply is still the JSON object only.`;
 }

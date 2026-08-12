@@ -137,14 +137,9 @@ export class DramaManager {
       return;
     }
 
-    // history keeps the raw exchange (§4: last ~10 exchanges)
-    this.history.push(
-      { role: "user", content: userContent },
-      { role: "assistant", content: JSON.stringify(result) },
-    );
-    if (this.history.length > HISTORY_LIMIT) {
-      this.history = this.history.slice(-HISTORY_LIMIT);
-    }
+    // history is a readable transcript (§4: last ~10 exchanges) — JSON blobs
+    // here starved the model of context and it showed in play
+    this.pushHistory(userContent, result);
 
     // responsive mode guarantees an answer even when the model returns none
     if (responsive && !result.replies.length && speakers.length) {
@@ -364,13 +359,7 @@ export class DramaManager {
       return false;
     }
 
-    this.history.push(
-      { role: "user", content: marker },
-      { role: "assistant", content: JSON.stringify(result) },
-    );
-    if (this.history.length > HISTORY_LIMIT) {
-      this.history = this.history.slice(-HISTORY_LIMIT);
-    }
+    this.pushHistory(marker, result);
 
     try {
       await this.performTurn(result, turn.speakers, false, kind);
@@ -379,6 +368,31 @@ export class DramaManager {
       this.emit({ kind: "busy", busy: false });
     }
     return true;
+  }
+
+  /** the record of the exchange the model sees next turn — plain dialogue */
+  private pushHistory(userContent: string, result: BrainResult): void {
+    const spoken = result.replies
+      .map((r) => {
+        const cast = this.scenario.cast.find((c) => c.id === r.speaker);
+        const move =
+          r.move === "guest"
+            ? " — and goes along with the guest"
+            : r.move === "stay"
+              ? " — and stays where they are"
+              : r.move
+                ? ` — and heads for the ${r.move}`
+                : "";
+        return `${cast?.name ?? r.speaker} (${r.emotion}): "${r.line}"${move}`;
+      })
+      .join("\n");
+    this.history.push(
+      { role: "user", content: userContent },
+      { role: "assistant", content: spoken || "(neither of them rises to it)" },
+    );
+    if (this.history.length > HISTORY_LIMIT) {
+      this.history = this.history.slice(-HISTORY_LIMIT);
+    }
   }
 
   private applyDeltas(deltas: Record<string, number>): void {

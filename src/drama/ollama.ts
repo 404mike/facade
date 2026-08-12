@@ -29,7 +29,9 @@ export class OllamaBrain implements DramaBrain {
           model: this.model,
           stream: false,
           format: "json",
-          options: { temperature: 0.8, num_predict: 400 },
+          // generous cap: json-constrained decoding CLOSES the string when it
+          // hits the limit, so a tight cap shows up as cut-off dialogue
+          options: { temperature: 0.8, num_predict: 900 },
           messages: [
             { role: "system", content: turn.system },
             ...turn.messages,
