@@ -14,6 +14,8 @@ export interface BrainTurn {
   following: string[];
   /** responsive mode: everyone in earshot answers, matching the guest's tone */
   responsive: boolean;
+  /** ambient turn: the cast talk to each other during a lull, no guest line */
+  banter?: boolean;
 }
 
 /**

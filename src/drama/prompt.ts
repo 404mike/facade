@@ -27,6 +27,13 @@ export interface PromptState {
  * System prompt (§4): scenario summary, character bibles, current meter
  * values, player room, and explicit earshot facts.
  */
+export interface BanterContext {
+  /** cast ids talking to each other */
+  participants: string[];
+  /** room name they share */
+  room: string;
+}
+
 export function buildSystemPrompt(
   scenario: Scenario,
   state: PromptState,
@@ -34,8 +41,11 @@ export function buildSystemPrompt(
   whispering: boolean,
   following: string[] = [],
   responsive = false,
+  banter?: BanterContext,
 ): string {
-  const hearerSet = new Set(whispering ? earshot.whisperHearers : earshot.hearers);
+  const hearerSet = banter
+    ? new Set(banter.participants)
+    : new Set(whispering ? earshot.whisperHearers : earshot.hearers);
   const hearers = scenario.cast.filter((c) => hearerSet.has(c.id));
   const meterKeys = turnMeterKeys(scenario, [...hearerSet]);
 
@@ -55,17 +65,27 @@ export function buildSystemPrompt(
     })
     .join("\n\n");
 
-  const earshotFacts = scenario.cast
-    .map((c) => {
-      const where = earshot.rooms[c.id] ?? "somewhere";
-      const walking = following.includes(c.id)
-        ? ` ${c.name} is currently walking with the guest ("wait here" and the like are aimed at them; answer with "move":"stay" if they oblige).`
-        : "";
-      return hearerSet.has(c.id)
-        ? `- ${c.name} is in the ${where} and CAN hear the guest.${walking}`
-        : `- ${c.name} is in the ${where} and CANNOT hear the guest — ${c.name} must not reply or react this turn.${walking}`;
-    })
-    .join("\n");
+  const guestHears = new Set(earshot.hearers);
+  const earshotFacts = banter
+    ? [
+        `- ${banter.participants
+          .map((id) => scenario.cast.find((c) => c.id === id)?.name ?? id)
+          .join(" and ")} are together in the ${banter.room}.`,
+        banter.participants.every((id) => guestHears.has(id))
+          ? `- The guest is in the ${earshot.playerRoom} and CAN overhear them.`
+          : `- The guest is in the ${earshot.playerRoom} and CANNOT hear what they say — they are alone with each other.`,
+      ].join("\n")
+    : scenario.cast
+        .map((c) => {
+          const where = earshot.rooms[c.id] ?? "somewhere";
+          const walking = following.includes(c.id)
+            ? ` ${c.name} is currently walking with the guest ("wait here" and the like are aimed at them; answer with "move":"stay" if they oblige).`
+            : "";
+          return hearerSet.has(c.id)
+            ? `- ${c.name} is in the ${where} and CAN hear the guest.${walking}`
+            : `- ${c.name} is in the ${where} and CANNOT hear the guest — ${c.name} must not reply or react this turn.${walking}`;
+        })
+        .join("\n");
 
   return `You are the drama engine for an interactive play in the style of Façade. You perform the non-player characters; an authored drama manager owns the plot.
 
@@ -93,10 +113,13 @@ Worked example — the guest says "come and see the ${scenario.layout.rooms[1].n
 
 Rules:
 ${
-  responsive
-    ? `- EVERY character who CAN hear the guest replies this turn — nobody goes quiet, however tense or awkward things are. One reply each, in earshot order.
+  banter
+    ? `- This is a LULL — the guest says nothing this turn. The characters listed above speak to EACH OTHER: one line each, two replies, mid-argument or mid-performance. They may reference or perform at the guest but do not address the guest directly. If the guest cannot hear them, this is private — say the things they'd never say in front of an audience.
+- Keep it moving: pick at an existing wound, advance a suspicion, or let a secret strain at the seams. Meters move by at most ±1 this turn.`
+    : responsive
+      ? `- EVERY character who CAN hear the guest replies this turn — nobody goes quiet, however tense or awkward things are. One reply each, in earshot order.
 - Match the guest's register: meet warmth with warmth, jokes with play, needling with needling, hostility head-on. The conversation's tone is set by the guest; the characters keep their voices but mirror its direction, positive or negative.`
-    : `- 1 or 2 replies maximum. Only characters who CAN hear the guest may speak. It is fine for a second character in earshot to react to the first.`
+      : `- 1 or 2 replies maximum. Only characters who CAN hear the guest may speak. It is fine for a second character in earshot to react to the first.`
 }
 - Characters move only when it fits who they are right now: talked into it, curious, playing host, or looming. An invitation can be declined — refusal happens in the line, with "move":"none". Being led somewhere private is a big step: ${scenario.cast
     .map((c) => c.name)

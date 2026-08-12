@@ -163,11 +163,16 @@ export class DramaManager {
     }
   }
 
-  private async performTurn(result: BrainResult, speakers: string[], whisper: boolean): Promise<void> {
+  private async performTurn(
+    result: BrainResult,
+    speakers: string[],
+    whisper: boolean,
+    banter = false,
+  ): Promise<void> {
     this.applyDeltas(result.meters);
     this.emitMeters();
 
-    if (!result.replies.length) {
+    if (!result.replies.length && !banter) {
       // the model moved the meters but gave no usable line — play it as a beat
       const loudest = this.scenario.cast.find((c) => speakers.includes(c.id));
       this.emit({
@@ -178,9 +183,17 @@ export class DramaManager {
       });
     }
 
+    let muffledCaptionShown = false;
     for (const r of result.replies) {
       const cast = this.scenario.cast.find((c) => c.id === r.speaker);
       if (!cast) continue;
+      // banter is overheard only if the player is in earshot right now
+      const muffled = banter && !this.getEarshot().hearers.includes(r.speaker);
+      if (muffled && !muffledCaptionShown) {
+        muffledCaptionShown = true;
+        const where = this.getEarshot().rooms[r.speaker] ?? "next room";
+        this.emit({ kind: "caption", text: `Muffled voices from the ${where.toLowerCase()}.` });
+      }
       const hostile = meterPolarity(cast.meter.name) === "hostile";
       const shout =
         ["angry", "furious", "volcanic", "shouting", "raging", "livid"].includes(r.emotion) ||
@@ -206,10 +219,79 @@ export class DramaManager {
         emotion: r.emotion,
         whisper: whisper && !shout,
         shout,
+        muffled,
+        banter,
       });
     }
 
     this.evaluateBeats();
+  }
+
+  /**
+   * An ambient turn: during a lull the cast talk to each other through the
+   * active brain. Fired by the idle timer, never by the player. Overheard
+   * only within earshot; their meters move either way.
+   */
+  /** @returns whether a banter exchange actually happened */
+  async banter(): Promise<boolean> {
+    if (this.busy || this.ended) return false;
+    const [a, b] = this.scenario.cast;
+    if (!a || !b) return false;
+    const earshot = this.getEarshot();
+    if (earshot.rooms[a.id] !== earshot.rooms[b.id]) return false; // not together
+    const room = earshot.rooms[a.id];
+
+    this.busy = true;
+    this.emit({ kind: "busy", busy: true });
+    const participants = [a.id, b.id];
+    const bothHeard = participants.every((id) => earshot.hearers.includes(id));
+    const system = buildSystemPrompt(
+      this.scenario,
+      { meters: this.meters, tension: this.tension },
+      earshot,
+      false,
+      [...this.following],
+      false,
+      { participants, room },
+    );
+    const marker = `(A lull. ${a.name} and ${b.name} are together in the ${room}; the guest is in the ${earshot.playerRoom} and ${bothHeard ? "can overhear them" : "cannot hear them"}. They talk to each other.)`;
+    const turn: BrainTurn = {
+      system,
+      messages: [...this.history, { role: "user", content: marker }],
+      meterKeys: turnMeterKeys(this.scenario, participants),
+      speakers: participants,
+      rooms: this.scenario.layout.rooms.map((r) => ({ id: r.id, name: r.name })),
+      following: [...this.following],
+      responsive: false,
+      banter: true,
+    };
+
+    let result: BrainResult;
+    try {
+      result = await this.brain.respond(turn);
+    } catch (err) {
+      // ambient turns fail silently — the lull just continues
+      console.warn("banter brain failure:", err);
+      this.busy = false;
+      this.emit({ kind: "busy", busy: false });
+      return false;
+    }
+
+    this.history.push(
+      { role: "user", content: marker },
+      { role: "assistant", content: JSON.stringify(result) },
+    );
+    if (this.history.length > HISTORY_LIMIT) {
+      this.history = this.history.slice(-HISTORY_LIMIT);
+    }
+
+    try {
+      await this.performTurn(result, participants, false, true);
+    } finally {
+      this.busy = false;
+      this.emit({ kind: "busy", busy: false });
+    }
+    return true;
   }
 
   private applyDeltas(deltas: Record<string, number>): void {

@@ -158,6 +158,26 @@ export class ScriptedBrain implements DramaBrain {
     // which must not trigger keyword/room matching
     const line = /"([\s\S]*)"\s*$/.exec(annotated)?.[1] ?? annotated;
     const audible = this.cast.filter((c) => turn.speakers.includes(c.id));
+
+    if (turn.banter) {
+      // a lull: the cast trade band-appropriate lines with each other
+      const replies = audible.map((c, i) => {
+        const stated = new RegExp(`\\(${c.key}\\) is now (\\d+)`).exec(turn.system);
+        const v = stated ? parseInt(stated[1], 10) : 3;
+        const band = v >= 10 ? "crisis" : v >= 7 ? "high" : v >= 4 ? "mid" : "low";
+        return {
+          speaker: c.id,
+          line: c.lines[band][(this.counter + i) % c.lines[band].length],
+          emotion: c.emotions[band],
+        };
+      });
+      this.counter++;
+      const banterMeters: Record<string, number> = {};
+      // their private needling slowly heats the room
+      if (this.counter % 2 === 0 && turn.meterKeys.includes("tension")) banterMeters.tension = 1;
+      return { replies, meters: banterMeters };
+    }
+
     const meters: Record<string, number> = {};
     const bump = (k: string, d: number) => {
       if (!turn.meterKeys.includes(k)) return;

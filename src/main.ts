@@ -4,6 +4,7 @@ import { archetypes, getScenario, listScenarios } from "./scenarios";
 import { loadConfig, saveConfig, getAnthropicKey, setAnthropicKey, type Config } from "./config";
 import { World } from "./world/world";
 import { WorldRenderer } from "./world/render";
+import { AmbientLife } from "./world/ambient";
 import { bindMovement } from "./world/input";
 import { computeEarshot, canHear, TALK_RADIUS } from "./world/earshot";
 import { DramaManager } from "./drama/manager";
@@ -54,11 +55,28 @@ function makeBrain(config: Config): DramaBrain {
 /* ── drama manager ──────────────────────────────────────────────── */
 async function perform(reply: Reply): Promise<void> {
   const token = renderer.token(reply.speaker);
-  token?.showSpeech("speaking");
+  const state = world.characters.get(reply.speaker);
+  if (state) {
+    state.speaking = true;
+    if (reply.banter) {
+      // face the partner, not the guest
+      const other = [...world.characters.values()].find(
+        (c) => c.id !== reply.speaker && c.id !== "player",
+      );
+      if (other) state.facing = Math.atan2(other.y - state.y, other.x - state.x);
+    }
+  }
+  token?.showSpeech(reply.muffled ? "muffled" : "speaking");
   try {
-    await panel.speak(reply);
+    if (reply.muffled) {
+      // out of earshot: only the "…" over their head, no words
+      await new Promise((r) => setTimeout(r, 1500 + Math.min(1200, reply.line.length * 12)));
+    } else {
+      await panel.speak(reply);
+    }
   } finally {
     token?.showSpeech("none");
+    if (state) state.speaking = false;
   }
 }
 
@@ -72,6 +90,36 @@ const drama = new DramaManager(
 drama.mode = cfg.mode;
 panel.setBrainLabel(drama.brainLabel);
 panel.setMetersVisible(cfg.showMeters);
+
+/* ── ambient life: idle errands + NPC-to-NPC banter ─────────────── */
+const ambient = new AmbientLife(world, scenario.layout, scenario.cast.map((c) => c.id));
+let currentHearers = new Set<string>();
+let lastExchangeEnd = performance.now();
+const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
+let nextBanterAt = performance.now() + rand(20_000, 35_000);
+
+drama.bus.on("event", (e) => {
+  if (e.kind === "busy" && !e.busy) {
+    lastExchangeEnd = performance.now();
+    nextBanterAt = performance.now() + rand(24_000, 42_000);
+  }
+});
+
+function ambientHeld(id: string): boolean {
+  if (drama.busy || drama.ended) return true;
+  // stay put while the guest is (recently) mid-conversation with you
+  return currentHearers.has(id) && performance.now() - lastExchangeEnd < 7000;
+}
+
+function ambientMood() {
+  return {
+    values: { ...drama.meters },
+    polarity: Object.fromEntries(
+      scenario.cast.map((c) => [c.id, meterPolarity(c.meter.name)]),
+    ),
+    tension: drama.tension,
+  };
+}
 
 /* ── stage overlays ─────────────────────────────────────────────── */
 const captionEl = document.getElementById("caption")!;
@@ -303,7 +351,7 @@ settingsBtn.onclick = () => {
 
 /* ── game loop ──────────────────────────────────────────────────── */
 // dev console handle for debugging/playtest scripting
-(window as unknown as { __facade: unknown }).__facade = { world, drama, scenario };
+(window as unknown as { __facade: unknown }).__facade = { world, drama, scenario, ambient };
 
 let last = performance.now();
 let earshotTick = 0;
@@ -311,11 +359,21 @@ function frame(now: number): void {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   world.update(dt);
+  ambient.update(dt, ambientHeld, ambientMood());
   renderer.update(world, now / 1000);
   earshotTick += dt;
   if (earshotTick > 0.15) {
     earshotTick = 0;
-    panel.setEarshot(computeEarshot(world), whispering);
+    const earshot = computeEarshot(world);
+    currentHearers = new Set(earshot.hearers);
+    panel.setEarshot(earshot, whispering);
+    if (now > nextBanterAt && !drama.busy && !drama.ended) {
+      nextBanterAt = now + 600_000; // re-armed below (or by the busy:false handler)
+      void drama.banter().then((fired) => {
+        // not together yet (or brain hiccup): try again once they've wandered
+        if (!fired) nextBanterAt = performance.now() + rand(6_000, 14_000);
+      });
+    }
   }
   requestAnimationFrame(frame);
 }

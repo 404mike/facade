@@ -321,7 +321,27 @@ export class World {
     if (dist < 0.5) return false;
     const before = { x: c.x, y: c.y };
     this.step(c, (dx / dist) * Math.min(speed, dist), (dy / dist) * Math.min(speed, dist));
-    const achieved = Math.hypot(c.x - before.x, c.y - before.y);
+    let achieved = Math.hypot(c.x - before.x, c.y - before.y);
+    if (achieved < speed * 0.15) {
+      // wedged on a boundary sliver (proportional step too small to cross it):
+      // take a full-speed cardinal step, waypoint-directed first
+      const escapes: [number, number][] = [
+        [Math.sign(dx) * speed, 0],
+        [0, Math.sign(dy) * speed],
+        [0, speed],
+        [0, -speed],
+        [speed, 0],
+        [-speed, 0],
+      ];
+      for (const [ex, ey] of escapes) {
+        if ((ex || ey) && this.walkable(c.x + ex, c.y + ey)) {
+          c.x += ex;
+          c.y += ey;
+          break;
+        }
+      }
+      achieved = Math.hypot(c.x - before.x, c.y - before.y);
+    }
     if (achieved < speed * 0.3) {
       path!.stallFor += dt;
       if (path!.stallFor > 0.45) this.paths.delete(c.id); // wedged — replan next frame
@@ -384,8 +404,8 @@ export class World {
           }
         }
       }
-      // idle NPCs turn toward a nearby player
-      if (!c.moving) {
+      // idle NPCs turn toward a nearby player (unless mid-line to someone else)
+      if (!c.moving && !c.speaking) {
         const dx = p.x - c.x;
         const dy = p.y - c.y;
         if (Math.hypot(dx, dy) < 230) c.facing = Math.atan2(dy, dx);

@@ -147,6 +147,10 @@ export interface Reply {
   emotion: string;
   whisper: boolean;
   shout: boolean;
+  /** spoken out of the player's earshot: render as "…" over the token, no text */
+  muffled?: boolean;
+  /** an NPC-to-NPC line — the speaker addresses their partner, not the guest */
+  banter?: boolean;
 }
 
 export interface BrainResult {
