@@ -31,6 +31,10 @@ interface AmbientState {
   nextAt: number;
   /** the exact intent object we set — if it changes, the drama took over */
   owned?: object;
+  /** seconds the player has been standing with this NPC */
+  proximityFor: number;
+  /** engaged (spoken to) until this ambient-clock time */
+  engagedUntil: number;
 }
 
 const FURNITURE_WEIGHTS: Record<string, number> = {
@@ -56,8 +60,8 @@ export class AmbientLife {
     private npcIds: string[],
   ) {
     for (const id of npcIds) {
-      // first errand comes soon so the flat feels alive from the start
-      this.state.set(id, { nextAt: 2 + Math.random() * 6 });
+      // first errand comes soon-ish so the flat feels alive from the start
+      this.state.set(id, { nextAt: 4 + Math.random() * 6, proximityFor: 0, engagedUntil: -1 });
     }
     for (const f of layout.furniture) {
       const base = FURNITURE_WEIGHTS[f.kind];
@@ -93,8 +97,44 @@ export class AmbientLife {
     return this.world.roomsAt(x, y).values().next().value;
   }
 
-  /** held(id): NPC is mid-conversation or otherwise not free to wander */
-  update(dt: number, held: (id: string) => boolean, mood: MoodView): void {
+  /**
+   * The player spoke to these NPCs: drop whatever errand they were on and
+   * stay with the conversation for a good while.
+   */
+  engage(ids: string[], holdSeconds = 30): void {
+    for (const id of ids) {
+      const s = this.state.get(id);
+      if (!s) continue;
+      s.engagedUntil = Math.max(s.engagedUntil, this.clock + holdSeconds);
+      this.cancelOwnedErrand(id);
+    }
+  }
+
+  /** stop an ambient errand mid-walk — never touches drama-set intents */
+  private cancelOwnedErrand(id: string): void {
+    const c = this.world.characters.get(id);
+    const s = this.state.get(id);
+    if (!c || !s) return;
+    if (s.owned && c.intent === s.owned) c.intent = undefined;
+    if (s.owned) {
+      s.owned = undefined;
+      s.nextAt = Math.max(s.nextAt, this.clock + 5 + Math.random() * 5);
+    }
+  }
+
+  /** is the player standing with this NPC (same room, conversational range)? */
+  private playerIsWith(c: { x: number; y: number }): "near" | "far" | "gone" {
+    const p = this.world.player;
+    const d = Math.hypot(c.x - p.x, c.y - p.y);
+    if (d > 190) return "gone"; // hysteresis: clearly walked away
+    if (d > 150) return "far";
+    const mine = this.world.roomsAt(c.x, c.y);
+    for (const r of this.world.roomsAt(p.x, p.y)) if (mine.has(r)) return "near";
+    return "far";
+  }
+
+  /** softHeld: a turn is playing out — defer new errands, let walks finish */
+  update(dt: number, mood: MoodView, softHeld: () => boolean): void {
     this.clock += dt;
     for (const id of this.npcIds) {
       const c = this.world.characters.get(id);
@@ -110,11 +150,22 @@ export class AmbientLife {
       if (!c.intent && s.owned) {
         // errand finished; linger, then think about the next one
         s.owned = undefined;
-        s.nextAt = this.clock + 6 + Math.random() * 10;
+        s.nextAt = this.clock + 9 + Math.random() * 13;
       }
+
+      // someone standing with you is company, not scenery — stay put
+      const presence = this.playerIsWith(c);
+      if (presence === "near") s.proximityFor += dt;
+      else if (presence === "gone") s.proximityFor = 0;
+      const engaged = s.proximityFor > 0.6 || this.clock < s.engagedUntil || c.speaking;
+      if (engaged) {
+        this.cancelOwnedErrand(id);
+        continue;
+      }
+
       if (c.intent || this.clock < s.nextAt) continue;
-      if (held(id)) {
-        s.nextAt = this.clock + 3 + Math.random() * 4;
+      if (softHeld()) {
+        s.nextAt = this.clock + 2 + Math.random() * 3;
         continue;
       }
 
@@ -143,8 +194,10 @@ export class AmbientLife {
     const candidates: { x: number; y: number; w: number }[] = [];
     const add = (x: number, y: number, w: number) => {
       if (w <= 0 || !this.world.walkable(x, y)) return;
-      if (Math.hypot(x - c.x, y - c.y) < 46) return; // not worth shuffling to
-      candidates.push({ x, y, w });
+      const trek = Math.hypot(x - c.x, y - c.y);
+      if (trek < 46) return; // not worth shuffling to
+      // people potter nearby far more often than they cross the flat
+      candidates.push({ x, y, w: w / (1 + trek / 420) });
     };
 
     for (const poi of this.pois) {

@@ -14,6 +14,7 @@ type MeterKind = "hostile" | "warm";
 interface CastInfo {
   id: string;
   name: string;
+  archetype: string;
   key: string;
   kind: MeterKind;
   lines: Record<"low" | "mid" | "high" | "crisis", string[]>;
@@ -106,6 +107,34 @@ const EMOTIONS: Record<MeterKind, CastInfo["emotions"]> = {
 const INVITE = /\b(follow me|come with|with me|join me|come along|come on|shall we|let's go|come see|show you|lead the way|this way)\b/i;
 const STAY = /\b(stay here|wait here|stay put|don'?t follow|leave me|give (me|us) a (minute|moment)|stay there)\b/i;
 
+/** initiative questions per archetype — always end with the ball in the guest's court */
+const APPROACH_LINES: Record<string, string[]> = {
+  controlling: [
+    "You've got taste — so settle it honestly: the flat. Triumph, yes?",
+    "Quick ruling from our guest: the toast — before pudding or after?",
+    "You know her better than anyone here. What do I get her that says 'I listen'?",
+  ],
+  guarded: [
+    "Can I ask you something while he's mid-tour? Why do you think we really bought this place?",
+    "You've been watching us all evening. What have you spotted? Honestly.",
+    "Tell me something true. Anything. It's been wall-to-wall upholstery talk tonight.",
+  ],
+  "free-spirit": [
+    "Right, you're the referee: coast or city — where do you actually land?",
+    "Be honest with me. When the band split, whose fault did it look like from the outside?",
+    "Ten years in one flat and itchy feet. What would you do — stay or go?",
+  ],
+  brittle: [
+    "You'd tell me if tonight was awful, wouldn't you? Rate it. Out of ten.",
+    "Do people change, do you think? Or do they just move flats? Quick answer.",
+    "You saw the spreadsheet. Is it too much? Be kind, but be honest.",
+  ],
+  reckless: [
+    "Dare you to say the thing everyone's thinking. Go on — what is it?",
+    "If you had to bet on how tonight ends, where's your money?",
+  ],
+};
+
 const COMING_LINES: Record<MeterKind, string> = {
   hostile: "Fine — after you. I give the tours here, though.",
   warm: "…All right. Go on then, lead the way.",
@@ -138,6 +167,7 @@ export class ScriptedBrain implements DramaBrain {
       return {
         id: c.id,
         name: c.name,
+        archetype: c.archetype,
         key: camelKey(c.id, c.meter.name),
         kind,
         lines: lineSet,
@@ -159,7 +189,23 @@ export class ScriptedBrain implements DramaBrain {
     const line = /"([\s\S]*)"\s*$/.exec(annotated)?.[1] ?? annotated;
     const audible = this.cast.filter((c) => turn.speakers.includes(c.id));
 
-    if (turn.banter) {
+    if (turn.initiative === "approach") {
+      const actor =
+        this.cast.find((c) => c.id === turn.initiativeActor) ?? audible[0] ?? this.cast[0];
+      const pool = APPROACH_LINES[actor.archetype] ?? APPROACH_LINES.controlling;
+      return {
+        replies: [
+          {
+            speaker: actor.id,
+            line: pool[this.counter++ % pool.length],
+            emotion: "probing",
+          },
+        ],
+        meters: {},
+      };
+    }
+
+    if (turn.initiative === "banter") {
       // a lull: the cast trade band-appropriate lines with each other
       const replies = audible.map((c, i) => {
         const stated = new RegExp(`\\(${c.key}\\) is now (\\d+)`).exec(turn.system);

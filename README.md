@@ -21,12 +21,15 @@ npm run dev
   Willing characters follow you room to room (A* pathfinding around the
   furniture) or head off on their own; refusal happens in character. Getting
   someone alone is how the private endings open up.
-- **The party runs without you.** NPCs potter about on their own (a utility
-  AI reads the flat and the meters: the drinks table pulls, high tension
-  pushes the couple apart, an angry host looms where the audience is) and
-  during lulls they talk **to each other** through the active brain. Stand
-  close and you overhear it; from another room you get "Muffled voices…"
-  and a "…" over their heads — but their meters still move.
+- **The party runs without you — and comes to get you.** NPCs potter about
+  on their own (a utility AI reads the flat and the meters: the drinks
+  table pulls, high tension pushes the couple apart, an angry host looms
+  where the audience is). During lulls the drama takes the initiative:
+  either the couple talk **to each other** — overheard up close, "Muffled
+  voices…" and a "…" over their heads from further away, meters moving
+  either way — or one of them **crosses the flat to you** and opens with a
+  question you have to answer. Whoever you're talking to stays with the
+  conversation; they only drift back to pottering once you've left.
 - **⚙ settings** picks the scenario, the NPC brain, and the **NPC mode**:
   *authored drama* (replies gated by character state — the default) or
   *responsive* (everyone in earshot always answers and mirrors your tone,

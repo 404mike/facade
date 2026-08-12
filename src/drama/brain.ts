@@ -14,8 +14,14 @@ export interface BrainTurn {
   following: string[];
   /** responsive mode: everyone in earshot answers, matching the guest's tone */
   responsive: boolean;
-  /** ambient turn: the cast talk to each other during a lull, no guest line */
-  banter?: boolean;
+  /**
+   * NPC-initiated turn during a lull (no guest line):
+   * "banter" — the cast talk to each other;
+   * "approach" — one character seeks the guest out and opens on them directly.
+   */
+  initiative?: "banter" | "approach";
+  /** the character taking the initiative (approach mode) */
+  initiativeActor?: string;
 }
 
 /**

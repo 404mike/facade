@@ -1,4 +1,4 @@
-import type { Beat, BrainResult, DramaEvent, EarshotState, Reply, Scenario } from "../types";
+import type { Beat, BrainResult, CastMember, DramaEvent, EarshotState, Reply, Scenario } from "../types";
 import { Bus } from "../bus";
 import { archetypes, meterPolarity } from "../scenarios";
 import { evaluateBeat } from "./beats";
@@ -47,6 +47,7 @@ export class DramaManager {
   private recoveryIdx = 0;
   /** cast currently walking with the guest (drama-owned view of its own emissions) */
   private following = new Set<string>();
+  private lastInitiative?: "banter" | "approach";
 
   constructor(
     private scenario: Scenario,
@@ -167,12 +168,12 @@ export class DramaManager {
     result: BrainResult,
     speakers: string[],
     whisper: boolean,
-    banter = false,
+    initiated?: "banter" | "approach",
   ): Promise<void> {
     this.applyDeltas(result.meters);
     this.emitMeters();
 
-    if (!result.replies.length && !banter) {
+    if (!result.replies.length && !initiated) {
       // the model moved the meters but gave no usable line — play it as a beat
       const loudest = this.scenario.cast.find((c) => speakers.includes(c.id));
       this.emit({
@@ -187,8 +188,8 @@ export class DramaManager {
     for (const r of result.replies) {
       const cast = this.scenario.cast.find((c) => c.id === r.speaker);
       if (!cast) continue;
-      // banter is overheard only if the player is in earshot right now
-      const muffled = banter && !this.getEarshot().hearers.includes(r.speaker);
+      // NPC-initiated lines are overheard only if the player is in earshot
+      const muffled = !!initiated && !this.getEarshot().hearers.includes(r.speaker);
       if (muffled && !muffledCaptionShown) {
         muffledCaptionShown = true;
         const where = this.getEarshot().rooms[r.speaker] ?? "next room";
@@ -220,7 +221,7 @@ export class DramaManager {
         whisper: whisper && !shout,
         shout,
         muffled,
-        banter,
+        banter: initiated === "banter",
       });
     }
 
@@ -228,22 +229,46 @@ export class DramaManager {
   }
 
   /**
-   * An ambient turn: during a lull the cast talk to each other through the
-   * active brain. Fired by the idle timer, never by the player. Overheard
-   * only within earshot; their meters move either way.
+   * NPC initiative: during a lull the drama moves WITHOUT the guest —
+   * either the cast talk to each other (banter) or one of them seeks the
+   * guest out and opens on them directly (approach). Fired by the idle
+   * timer, never by the player.
+   * @returns whether an exchange actually happened
    */
-  /** @returns whether a banter exchange actually happened */
-  async banter(): Promise<boolean> {
+  async initiative(): Promise<boolean> {
     if (this.busy || this.ended) return false;
     const [a, b] = this.scenario.cast;
-    if (!a || !b) return false;
+    if (!a) return false;
     const earshot = this.getEarshot();
-    if (earshot.rooms[a.id] !== earshot.rooms[b.id]) return false; // not together
-    const room = earshot.rooms[a.id];
+    const together = !!b && earshot.rooms[a.id] === earshot.rooms[b.id];
+
+    // alternate so the guest keeps getting drawn in; banter needs the couple together
+    if (together && this.lastInitiative === "approach") {
+      this.lastInitiative = "banter";
+      return this.banterTurn(a.id, b!.id, earshot);
+    }
+    this.lastInitiative = "approach";
+    return this.approachTurn(this.pickApproacher());
+  }
+
+  /** whoever's meter is running hottest has the most reason to corner you */
+  private pickApproacher(): CastMember {
+    const scored = this.scenario.cast.map((c) => ({
+      c,
+      score: this.meters[c.id] + Math.random() * 3,
+    }));
+    scored.sort((x, y) => y.score - x.score);
+    return scored[0].c;
+  }
+
+  private async banterTurn(aId: string, bId: string, earshot: EarshotState): Promise<boolean> {
+    const a = this.scenario.cast.find((c) => c.id === aId)!;
+    const b = this.scenario.cast.find((c) => c.id === bId)!;
+    const room = earshot.rooms[aId];
 
     this.busy = true;
     this.emit({ kind: "busy", busy: true });
-    const participants = [a.id, b.id];
+    const participants = [aId, bId];
     const bothHeard = participants.every((id) => earshot.hearers.includes(id));
     const system = buildSystemPrompt(
       this.scenario,
@@ -252,7 +277,7 @@ export class DramaManager {
       false,
       [...this.following],
       false,
-      { participants, room },
+      { kind: "banter", participants, room },
     );
     const marker = `(A lull. ${a.name} and ${b.name} are together in the ${room}; the guest is in the ${earshot.playerRoom} and ${bothHeard ? "can overhear them" : "cannot hear them"}. They talk to each other.)`;
     const turn: BrainTurn = {
@@ -263,15 +288,77 @@ export class DramaManager {
       rooms: this.scenario.layout.rooms.map((r) => ({ id: r.id, name: r.name })),
       following: [...this.following],
       responsive: false,
-      banter: true,
+      initiative: "banter",
     };
+    return this.runInitiativeTurn(turn, marker, "banter");
+  }
 
+  private async approachTurn(actor: CastMember): Promise<boolean> {
+    this.busy = true;
+    this.emit({ kind: "busy", busy: true });
+
+    // stage 1: get within talking distance of the guest
+    const walked = !this.hears(actor.id);
+    if (walked) {
+      this.emit({ kind: "caption", text: `${actor.name} comes looking for you.` });
+      this.emit({ kind: "behaviour", actor: actor.id, effect: "follow" });
+      this.following.add(actor.id);
+      const reached = await waitFor(() => this.hears(actor.id) || this.ended, 9000);
+      if (!reached || this.ended) {
+        // couldn't corner the guest — drift off, try again later
+        this.emit({ kind: "behaviour", actor: actor.id, effect: "stop" });
+        this.following.delete(actor.id);
+        this.busy = false;
+        this.emit({ kind: "busy", busy: false });
+        return false;
+      }
+    }
+
+    // stage 2: open on the guest
+    const earshot = this.getEarshot();
+    const speakers = earshot.hearers.length ? earshot.hearers : [actor.id];
+    const system = buildSystemPrompt(
+      this.scenario,
+      { meters: this.meters, tension: this.tension },
+      earshot,
+      false,
+      [...this.following],
+      false,
+      { kind: "approach", actor: actor.id },
+    );
+    const marker = `(A lull. ${actor.name} ${walked ? "crosses the flat to the guest" : "turns to the guest"} and takes the initiative.)`;
+    const turn: BrainTurn = {
+      system,
+      messages: [...this.history, { role: "user", content: marker }],
+      meterKeys: turnMeterKeys(this.scenario, speakers),
+      speakers,
+      rooms: this.scenario.layout.rooms.map((r) => ({ id: r.id, name: r.name })),
+      following: [...this.following],
+      responsive: false,
+      initiative: "approach",
+      initiativeActor: actor.id,
+    };
+    const fired = await this.runInitiativeTurn(turn, marker, "approach");
+    // having said their piece, they stand with you (not glued to you) —
+    // unless the model sent them somewhere itself
+    if (this.following.has(actor.id)) {
+      this.emit({ kind: "behaviour", actor: actor.id, effect: "stop" });
+      this.following.delete(actor.id);
+    }
+    return fired;
+  }
+
+  private async runInitiativeTurn(
+    turn: BrainTurn,
+    marker: string,
+    kind: "banter" | "approach",
+  ): Promise<boolean> {
     let result: BrainResult;
     try {
       result = await this.brain.respond(turn);
     } catch (err) {
       // ambient turns fail silently — the lull just continues
-      console.warn("banter brain failure:", err);
+      console.warn(`${kind} brain failure:`, err);
       this.busy = false;
       this.emit({ kind: "busy", busy: false });
       return false;
@@ -286,7 +373,7 @@ export class DramaManager {
     }
 
     try {
-      await this.performTurn(result, participants, false, true);
+      await this.performTurn(result, turn.speakers, false, kind);
     } finally {
       this.busy = false;
       this.emit({ kind: "busy", busy: false });
@@ -363,4 +450,19 @@ export class DramaManager {
 
 function clamp(v: number): number {
   return Math.max(0, Math.min(12, v));
+}
+
+function waitFor(cond: () => boolean, timeoutMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const t0 = Date.now();
+    const iv = setInterval(() => {
+      if (cond()) {
+        clearInterval(iv);
+        resolve(true);
+      } else if (Date.now() - t0 > timeoutMs) {
+        clearInterval(iv);
+        resolve(false);
+      }
+    }, 200);
+  });
 }

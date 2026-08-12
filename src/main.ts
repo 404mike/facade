@@ -91,25 +91,20 @@ drama.mode = cfg.mode;
 panel.setBrainLabel(drama.brainLabel);
 panel.setMetersVisible(cfg.showMeters);
 
-/* ── ambient life: idle errands + NPC-to-NPC banter ─────────────── */
+/* ── ambient life: idle errands + NPC initiative during lulls ───── */
 const ambient = new AmbientLife(world, scenario.layout, scenario.cast.map((c) => c.id));
 let currentHearers = new Set<string>();
-let lastExchangeEnd = performance.now();
 const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
-let nextBanterAt = performance.now() + rand(20_000, 35_000);
+// first initiative comes early — the hosts don't wait to be spoken to
+let nextInitiativeAt = performance.now() + rand(12_000, 22_000);
 
 drama.bus.on("event", (e) => {
   if (e.kind === "busy" && !e.busy) {
-    lastExchangeEnd = performance.now();
-    nextBanterAt = performance.now() + rand(24_000, 42_000);
+    nextInitiativeAt = performance.now() + rand(22_000, 40_000);
+    // whoever just took part in the exchange stays with the conversation
+    ambient.engage([...currentHearers]);
   }
 });
-
-function ambientHeld(id: string): boolean {
-  if (drama.busy || drama.ended) return true;
-  // stay put while the guest is (recently) mid-conversation with you
-  return currentHearers.has(id) && performance.now() - lastExchangeEnd < 7000;
-}
 
 function ambientMood() {
   return {
@@ -234,6 +229,9 @@ function send(): void {
   if (!line || drama.busy || drama.ended) return;
   sayInput.value = "";
   panel.addPlayerBubble(line, whispering);
+  // whoever hears you drops their errand and stays with the conversation
+  const earshot = computeEarshot(world);
+  ambient.engage(whispering ? earshot.whisperHearers : earshot.hearers);
   void drama.submit(line, whispering);
 }
 sendBtn.onclick = send;
@@ -359,7 +357,7 @@ function frame(now: number): void {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   world.update(dt);
-  ambient.update(dt, ambientHeld, ambientMood());
+  ambient.update(dt, ambientMood(), () => drama.busy || drama.ended);
   renderer.update(world, now / 1000);
   earshotTick += dt;
   if (earshotTick > 0.15) {
@@ -367,11 +365,11 @@ function frame(now: number): void {
     const earshot = computeEarshot(world);
     currentHearers = new Set(earshot.hearers);
     panel.setEarshot(earshot, whispering);
-    if (now > nextBanterAt && !drama.busy && !drama.ended) {
-      nextBanterAt = now + 600_000; // re-armed below (or by the busy:false handler)
-      void drama.banter().then((fired) => {
-        // not together yet (or brain hiccup): try again once they've wandered
-        if (!fired) nextBanterAt = performance.now() + rand(6_000, 14_000);
+    if (now > nextInitiativeAt && !drama.busy && !drama.ended) {
+      nextInitiativeAt = now + 600_000; // re-armed by the busy:false handler
+      void drama.initiative().then((fired) => {
+        // blocked (brain hiccup, unreachable guest): try again shortly
+        if (!fired) nextInitiativeAt = performance.now() + rand(6_000, 12_000);
       });
     }
   }

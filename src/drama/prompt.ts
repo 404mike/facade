@@ -27,12 +27,9 @@ export interface PromptState {
  * System prompt (§4): scenario summary, character bibles, current meter
  * values, player room, and explicit earshot facts.
  */
-export interface BanterContext {
-  /** cast ids talking to each other */
-  participants: string[];
-  /** room name they share */
-  room: string;
-}
+export type InitiativeContext =
+  | { kind: "banter"; participants: string[]; room: string }
+  | { kind: "approach"; actor: string };
 
 export function buildSystemPrompt(
   scenario: Scenario,
@@ -41,8 +38,10 @@ export function buildSystemPrompt(
   whispering: boolean,
   following: string[] = [],
   responsive = false,
-  banter?: BanterContext,
+  initiative?: InitiativeContext,
 ): string {
+  const banter = initiative?.kind === "banter" ? initiative : undefined;
+  const approach = initiative?.kind === "approach" ? initiative : undefined;
   const hearerSet = banter
     ? new Set(banter.participants)
     : new Set(whispering ? earshot.whisperHearers : earshot.hearers);
@@ -116,7 +115,14 @@ ${
   banter
     ? `- This is a LULL — the guest says nothing this turn. The characters listed above speak to EACH OTHER: one line each, two replies, mid-argument or mid-performance. They may reference or perform at the guest but do not address the guest directly. If the guest cannot hear them, this is private — say the things they'd never say in front of an audience.
 - Keep it moving: pick at an existing wound, advance a suspicion, or let a secret strain at the seams. Meters move by at most ±1 this turn.`
-    : responsive
+    : approach
+      ? `- This is a LULL and ${
+          scenario.cast.find((c) => c.id === approach.actor)?.name ?? approach.actor
+        } has decided to draw the guest in. The guest has said nothing — the first reply is ${
+          scenario.cast.find((c) => c.id === approach.actor)?.name ?? approach.actor
+        } (speaker "${approach.actor}") opening on the guest DIRECTLY: a pointed question, an appeal to take sides, a fished-for compliment, a confidence, or a challenge. It must end with the ball in the guest's court — something they have to answer.
+- The other character may add one reply only if they can hear it. Meters move by at most ±1 this turn.`
+      : responsive
       ? `- EVERY character who CAN hear the guest replies this turn — nobody goes quiet, however tense or awkward things are. One reply each, in earshot order.
 - Match the guest's register: meet warmth with warmth, jokes with play, needling with needling, hostility head-on. The conversation's tone is set by the guest; the characters keep their voices but mirror its direction, positive or negative.`
       : `- 1 or 2 replies maximum. Only characters who CAN hear the guest may speak. It is fine for a second character in earshot to react to the first.`
