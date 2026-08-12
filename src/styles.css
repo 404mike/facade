@@ -174,6 +174,12 @@ body {
 }
 .speaker-portrait .portrait, .dock-portrait .portrait { width: 100%; height: 100%; }
 .portrait svg { width: 100%; height: 100%; display: block; }
+.portrait.crossfade { position: relative; }
+.portrait-layer {
+  position: absolute;
+  inset: 0;
+  transition: opacity 300ms ease; /* M1: expression crossfade */
+}
 .speaker-name { font-weight: 700; font-size: 15px; }
 .speaker-name.idle { font-weight: 400; font-style: italic; font-size: 12px; text-align: center; color: #6d6156; }
 

@@ -12,7 +12,7 @@ import { AnthropicBrain } from "./drama/anthropic";
 import { OllamaBrain, listOllamaModels } from "./drama/ollama";
 import { ScriptedBrain } from "./drama/scripted";
 import { Panel } from "./panel/panel";
-import { PlaceholderPortraits, meterPolarity } from "./panel/portraits";
+import { DiceBearPortraits, meterPolarity } from "./panel/portraits";
 
 const cfg = loadConfig();
 const scenario = getScenario(cfg.scenario);
@@ -30,9 +30,9 @@ const worldEl = document.getElementById("world")!;
 const renderer = new WorldRenderer(worldEl, scenario.layout, avatars);
 
 /* ── panel ──────────────────────────────────────────────────────── */
-const portraits = new PlaceholderPortraits();
+const portraits = new DiceBearPortraits();
 for (const c of scenario.cast) portraits.register(c.id, c.avatar, meterPolarity(c.meter.name));
-portraits.register("player", scenario.player.avatar, "warm");
+portraits.register("player", scenario.player.avatar, "static");
 const panel = new Panel(document.getElementById("panel")!, scenario, portraits);
 
 /* ── brain selection ────────────────────────────────────────────── */
