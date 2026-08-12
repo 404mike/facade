@@ -8,6 +8,10 @@ export interface BrainTurn {
   meterKeys: string[];
   /** cast ids allowed to reply this turn (in earshot) */
   speakers: string[];
+  /** rooms a reply's "move" may name */
+  rooms: { id: string; name: string }[];
+  /** cast ids currently walking with the guest */
+  following: string[];
 }
 
 /**

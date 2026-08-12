@@ -50,7 +50,7 @@ export class OllamaBrain implements DramaBrain {
     }
     const data = (await res.json()) as { message?: { content?: string } };
     const content = data.message?.content ?? "";
-    return parseBrainJson(content, turn.meterKeys, turn.speakers);
+    return parseBrainJson(content, turn.meterKeys, turn.speakers, turn.rooms);
   }
 }
 

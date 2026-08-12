@@ -139,11 +139,21 @@ drama.bus.on("event", (e: DramaEvent) => {
       break;
     case "behaviour": {
       const c = world.characters.get(e.actor);
-      if (c) {
-        c.intent =
-          e.effect === "approach-player"
-            ? { kind: "approach-player" }
-            : { kind: "point", x: e.target?.x ?? c.x, y: e.target?.y ?? c.y };
+      if (!c) break;
+      switch (e.effect) {
+        case "approach-player": // beat-table alias for follow
+        case "follow":
+          c.intent = { kind: "follow" };
+          break;
+        case "goto-room":
+          if (e.room && world.hasRoom(e.room)) c.intent = { kind: "room", roomId: e.room };
+          break;
+        case "stop":
+          c.intent = undefined;
+          break;
+        case "retreat-to-point":
+          c.intent = { kind: "point", x: e.target?.x ?? c.x, y: e.target?.y ?? c.y };
+          break;
       }
       break;
     }
@@ -284,6 +294,9 @@ settingsBtn.onclick = () => {
 };
 
 /* ── game loop ──────────────────────────────────────────────────── */
+// dev console handle for debugging/playtest scripting
+(window as unknown as { __facade: unknown }).__facade = { world, drama, scenario };
+
 let last = performance.now();
 let earshotTick = 0;
 function frame(now: number): void {

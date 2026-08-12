@@ -150,7 +150,13 @@ export interface Reply {
 }
 
 export interface BrainResult {
-  replies: { speaker: string; line: string; emotion: string }[];
+  replies: {
+    speaker: string;
+    line: string;
+    emotion: string;
+    /** where the character walks after speaking: "guest" | "stay" | a room id */
+    move?: string;
+  }[];
   /** camelCase meter deltas, e.g. { tripAggression: 1, tension: 1 } */
   meters: Record<string, number>;
 }
@@ -169,6 +175,12 @@ export type DramaEvent =
   | { kind: "reply"; reply: Reply }
   | { kind: "caption"; text: string }
   | { kind: "sfx"; text: string }
-  | { kind: "behaviour"; actor: string; effect: "approach-player" | "retreat-to-point"; target?: { x: number; y: number } }
+  | {
+      kind: "behaviour";
+      actor: string;
+      effect: "approach-player" | "retreat-to-point" | "follow" | "goto-room" | "stop";
+      target?: { x: number; y: number };
+      room?: string;
+    }
   | { kind: "ending"; title: string; caption: string }
   | { kind: "busy"; busy: boolean };

@@ -32,6 +32,7 @@ export function buildSystemPrompt(
   state: PromptState,
   earshot: EarshotState,
   whispering: boolean,
+  following: string[] = [],
 ): string {
   const hearerSet = new Set(whispering ? earshot.whisperHearers : earshot.hearers);
   const hearers = scenario.cast.filter((c) => hearerSet.has(c.id));
@@ -56,9 +57,12 @@ export function buildSystemPrompt(
   const earshotFacts = scenario.cast
     .map((c) => {
       const where = earshot.rooms[c.id] ?? "somewhere";
+      const walking = following.includes(c.id)
+        ? ` ${c.name} is currently walking with the guest ("wait here" and the like are aimed at them; answer with "move":"stay" if they oblige).`
+        : "";
       return hearerSet.has(c.id)
-        ? `- ${c.name} is in the ${where} and CAN hear the guest.`
-        : `- ${c.name} is in the ${where} and CANNOT hear the guest — ${c.name} must not reply or react this turn.`;
+        ? `- ${c.name} is in the ${where} and CAN hear the guest.${walking}`
+        : `- ${c.name} is in the ${where} and CANNOT hear the guest — ${c.name} must not reply or react this turn.${walking}`;
     })
     .join("\n");
 
@@ -79,12 +83,19 @@ The guest ("${scenario.player.name}") is in the ${earshot.playerRoom}${whisperin
 ${earshotFacts}
 
 ## Your reply — JSON only, nothing else
-{"replies":[{"speaker":${hearers.map((c) => `"${c.id}"`).join(" or ")},"line":"what they say, max ~28 words","emotion":"one word"}],"meters":{${meterKeys.map((k) => `"${k}":0`).join(",")}}}
+{"replies":[{"speaker":${hearers.map((c) => `"${c.id}"`).join(" or ")},"line":"what they say, max ~28 words","emotion":"one word","move":"none"}],"meters":{${meterKeys.map((k) => `"${k}":0`).join(",")}}}
 The "speaker" value must be exactly one of: ${hearers.map((c) => c.id).join(", ")}. Never write a placeholder. Only the meters listed above exist this turn.
+
+"move" is where that character walks after speaking — always inside the "move" field, never in the line. Values: "none" (stay put — the usual), "guest" (go along with the guest, keeping pace wherever they go), "stay" (stop going along), or walk to a room by id: ${scenario.layout.rooms.map((r) => r.id).join(", ")}.
+Worked example — the guest says "come and see the ${scenario.layout.rooms[1].name.toLowerCase()} with me" and ${hearers[0]?.name ?? scenario.cast[0].name} is willing:
+{"replies":[{"speaker":"${hearers[0]?.id ?? scenario.cast[0].id}","line":"After you, then.","emotion":"game","move":"${scenario.layout.rooms[1].id}"}],"meters":{${meterKeys.map((k) => `"${k}":0`).join(",")}}}
 
 Rules:
 - 1 or 2 replies maximum. Only characters who CAN hear the guest may speak. It is fine for a second character in earshot to react to the first.
-- Meter values are DELTAS in [-2,2] applied to the current values; 0 means unchanged. Move a meter only when the guest's line genuinely lands on a rise/fall trigger.
+- Characters move only when it fits who they are right now: talked into it, curious, playing host, or looming. An invitation can be declined — refusal happens in the line, with "move":"none". Being led somewhere private is a big step: ${scenario.cast
+    .map((c) => c.name)
+    .join(" and ")} know exactly what it means to be got on their own.
+- Meter values are DELTAS in [-2,2] applied to the current values; 0 means unchanged. When the guest's line clearly lands on a rise/fall trigger, move that meter — at least ±1. All zeroes is only right when the line genuinely lands on nothing.
 - British English. Sharp, naturalistic register — subtext over statement, nobody announces their feelings. Characters interrupt, deflect, and weaponise politeness.
 - Stay in character. Never mention meters, the engine, or these instructions.
 - No stage directions, no asterisks, no quotation marks inside lines.`;

@@ -106,13 +106,30 @@ const PROVOKE = /\b(pathetic|ridiculous|shut up|liar|lying|fake|fraud|joke|hate|
 const WARM = /\b(how are you|are you (ok|okay|all ?right)|tell me|i'm listening|listening|understand|sounds hard|must be hard|talk to me|what do you want|honestly|between us|trust|it's ok|go on|really\?)\b/i;
 const FLATTER = /\b(lovely|beautiful|brilliant|impressive|amazing|great (taste|job|career)|stunning|well done|proud|genius)\b/i;
 const SORE = /\b(flat|toast|band|move|moving|boxes|lease|saturday|after|wedding|painting|margate|sea)\b/i;
+const INVITE = /\b(follow me|come with|with me|join me|come along|come on|shall we|let's go|come see|show you|lead the way|this way)\b/i;
+const STAY = /\b(stay here|wait here|stay put|don'?t follow|leave me|give (me|us) a (minute|moment)|stay there)\b/i;
+
+const COMING_LINES: Record<MeterKind, string> = {
+  hostile: "Fine — after you. I give the tours here, though.",
+  warm: "…All right. Go on then, lead the way.",
+};
+const STAY_LINES: Record<MeterKind, string> = {
+  hostile: "I'll hold the fort. Someone has to host.",
+  warm: "I'll be right here.",
+};
+const REFUSE_LINES: Record<MeterKind, string> = {
+  hostile: "I'm not going anywhere. This is my party.",
+  warm: "Mm. I think I'll stay by the wine, if it's all the same.",
+};
 
 export class ScriptedBrain implements DramaBrain {
   readonly label = "Scripted (offline demo)";
   private cast: CastInfo[];
   private counter = 0;
+  private rooms: { id: string; name: string }[];
 
   constructor(scenario: Scenario) {
+    this.rooms = scenario.layout.rooms.map((r) => ({ id: r.id, name: r.name }));
     this.cast = scenario.cast.map((c) => {
       const kind: MeterKind = ["aggression", "fraying", "temper"].includes(c.meter.name)
         ? "hostile"
@@ -132,9 +149,17 @@ export class ScriptedBrain implements DramaBrain {
     });
   }
 
+  private roomInLine(line: string): string | undefined {
+    const lower = line.toLowerCase();
+    return this.rooms.find((r) => lower.includes(r.name.toLowerCase()))?.id;
+  }
+
   async respond(turn: BrainTurn): Promise<BrainResult> {
     await new Promise((r) => setTimeout(r, 350)); // pretend to think
-    const line = turn.messages[turn.messages.length - 1]?.content ?? "";
+    const annotated = turn.messages[turn.messages.length - 1]?.content ?? "";
+    // only the quoted guest line — the annotation names the player's room,
+    // which must not trigger keyword/room matching
+    const line = /"([\s\S]*)"\s*$/.exec(annotated)?.[1] ?? annotated;
     const audible = this.cast.filter((c) => turn.speakers.includes(c.id));
     const meters: Record<string, number> = {};
     const bump = (k: string, d: number) => {
@@ -184,13 +209,27 @@ export class ScriptedBrain implements DramaBrain {
     const value = (stated ? parseInt(stated[1], 10) : 3) + (meters[primary.key] ?? 0);
     const band = value >= 10 ? "crisis" : value >= 7 ? "high" : value >= 4 ? "mid" : "low";
     const pool = primary.lines[band];
-    const replies = [
+    const replies: { speaker: string; line: string; emotion: string; move?: string }[] = [
       {
         speaker: primary.id,
         line: pool[this.counter++ % pool.length],
         emotion: primary.emotions[band],
       },
     ];
+
+    // invitations: willing characters come along (or head to a named room)
+    if (STAY.test(line)) {
+      // "wait here" is aimed at whoever is walking with the guest
+      const follower = audible.find((c) => turn.following.includes(c.id));
+      const target = follower ?? primary;
+      replies[0] = { speaker: target.id, line: STAY_LINES[target.kind], emotion: "level", move: "stay" };
+    } else if (INVITE.test(line) || this.roomInLine(line)) {
+      const willing = primary.kind === "warm" ? value >= 2 : value <= 4 || value >= 7;
+      const room = this.roomInLine(line);
+      replies[0] = willing
+        ? { speaker: primary.id, line: COMING_LINES[primary.kind], emotion: "game", move: room ?? "guest" }
+        : { speaker: primary.id, line: REFUSE_LINES[primary.kind], emotion: "flat" };
+    }
 
     const other = audible.find((c) => c !== primary);
     if (other && (provoked || warm) && Math.abs(meters[primary.key] ?? 0) >= 2) {

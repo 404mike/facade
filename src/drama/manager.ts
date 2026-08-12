@@ -27,6 +27,8 @@ export class DramaManager {
   private history: { role: "user" | "assistant"; content: string }[] = [];
   private fired = new Set<string>();
   private recoveryIdx = 0;
+  /** cast currently walking with the guest (drama-owned view of its own emissions) */
+  private following = new Set<string>();
 
   constructor(
     private scenario: Scenario,
@@ -86,6 +88,7 @@ export class DramaManager {
       { meters: this.meters, tension: this.tension },
       earshot,
       whisper,
+      [...this.following],
     );
     const userContent = `${this.scenario.player.name} (in the ${earshot.playerRoom}${whisper ? ", whispering" : ""}): "${line}"`;
     const turn: BrainTurn = {
@@ -93,6 +96,8 @@ export class DramaManager {
       messages: [...this.history, { role: "user", content: userContent }],
       meterKeys: turnMeterKeys(this.scenario, speakers),
       speakers,
+      rooms: this.scenario.layout.rooms.map((r) => ({ id: r.id, name: r.name })),
+      following: [...this.following],
     };
 
     let result: BrainResult;
@@ -119,6 +124,15 @@ export class DramaManager {
       this.history = this.history.slice(-HISTORY_LIMIT);
     }
 
+    try {
+      await this.performTurn(result, speakers, whisper);
+    } finally {
+      this.busy = false;
+      this.emit({ kind: "busy", busy: false });
+    }
+  }
+
+  private async performTurn(result: BrainResult, speakers: string[], whisper: boolean): Promise<void> {
     this.applyDeltas(result.meters);
     this.emitMeters();
 
@@ -140,6 +154,21 @@ export class DramaManager {
       const shout =
         ["angry", "furious", "volcanic", "shouting", "raging", "livid"].includes(r.emotion) ||
         (hostile && this.meters[r.speaker] >= 9);
+      // persuaded movement starts as the line lands
+      if (r.move === "guest") {
+        this.following.add(r.speaker);
+        this.emit({ kind: "behaviour", actor: r.speaker, effect: "follow" });
+      } else if (r.move === "stay") {
+        this.following.delete(r.speaker);
+        this.emit({ kind: "behaviour", actor: r.speaker, effect: "stop" });
+      } else if (r.move) {
+        this.following.delete(r.speaker);
+        this.emit({ kind: "behaviour", actor: r.speaker, effect: "goto-room", room: r.move });
+        const room = this.scenario.layout.rooms.find((x) => x.id === r.move);
+        if (room) {
+          this.emit({ kind: "caption", text: `${cast.name} makes for the ${room.name.toLowerCase()}.` });
+        }
+      }
       await this.perform({
         speaker: r.speaker,
         line: r.line,
@@ -150,8 +179,6 @@ export class DramaManager {
     }
 
     this.evaluateBeats();
-    this.busy = false;
-    this.emit({ kind: "busy", busy: false });
   }
 
   private applyDeltas(deltas: Record<string, number>): void {
@@ -203,6 +230,8 @@ export class DramaManager {
         break;
       case "behaviour":
         if (beat.actor && beat.effect) {
+          if (beat.effect === "approach-player") this.following.add(beat.actor);
+          else this.following.delete(beat.actor);
           this.emit({
             kind: "behaviour",
             actor: beat.actor,

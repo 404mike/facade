@@ -36,8 +36,12 @@ export class AnthropicBrain implements DramaBrain {
               speaker: { type: "string", enum: turn.speakers },
               line: { type: "string" },
               emotion: { type: "string" },
+              move: {
+                type: "string",
+                enum: ["none", "guest", "stay", ...turn.rooms.map((r) => r.id)],
+              },
             },
-            required: ["speaker", "line", "emotion"],
+            required: ["speaker", "line", "emotion", "move"],
             additionalProperties: false,
           },
         },
@@ -80,6 +84,6 @@ export class AnthropicBrain implements DramaBrain {
       (b): b is Anthropic.TextBlock => b.type === "text",
     );
     if (!text) throw new BrainError("empty model response");
-    return parseBrainJson(text.text, turn.meterKeys, turn.speakers);
+    return parseBrainJson(text.text, turn.meterKeys, turn.speakers, turn.rooms);
   }
 }
