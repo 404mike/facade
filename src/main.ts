@@ -1,0 +1,302 @@
+import "./styles.css";
+import type { AvatarRecipe, DramaEvent, Pose, Reply } from "./types";
+import { archetypes, getScenario, listScenarios } from "./scenarios";
+import { loadConfig, saveConfig, getAnthropicKey, setAnthropicKey, type Config } from "./config";
+import { World } from "./world/world";
+import { WorldRenderer } from "./world/render";
+import { bindMovement } from "./world/input";
+import { computeEarshot, canHear, TALK_RADIUS } from "./world/earshot";
+import { DramaManager } from "./drama/manager";
+import type { DramaBrain } from "./drama/brain";
+import { AnthropicBrain } from "./drama/anthropic";
+import { OllamaBrain, listOllamaModels } from "./drama/ollama";
+import { ScriptedBrain } from "./drama/scripted";
+import { Panel } from "./panel/panel";
+import { PlaceholderPortraits, meterPolarity } from "./panel/portraits";
+
+const cfg = loadConfig();
+const scenario = getScenario(cfg.scenario);
+
+/* ── world ──────────────────────────────────────────────────────── */
+const world = new World(
+  scenario.layout,
+  scenario.cast.map((c) => c.id),
+);
+const avatars = new Map<string, AvatarRecipe>([
+  ["player", scenario.player.avatar],
+  ...scenario.cast.map((c) => [c.id, c.avatar] as const),
+]);
+const worldEl = document.getElementById("world")!;
+const renderer = new WorldRenderer(worldEl, scenario.layout, avatars);
+
+/* ── panel ──────────────────────────────────────────────────────── */
+const portraits = new PlaceholderPortraits();
+for (const c of scenario.cast) portraits.register(c.id, c.avatar, meterPolarity(c.meter.name));
+portraits.register("player", scenario.player.avatar, "warm");
+const panel = new Panel(document.getElementById("panel")!, scenario, portraits);
+
+/* ── brain selection ────────────────────────────────────────────── */
+function makeBrain(config: Config): DramaBrain {
+  try {
+    if (config.brain === "anthropic") {
+      return new AnthropicBrain(getAnthropicKey(), config.anthropicModel);
+    }
+    if (config.brain === "ollama") {
+      return new OllamaBrain(config.ollamaUrl, config.ollamaModel);
+    }
+  } catch (err) {
+    showCaption(`Falling back to the offline brain: ${err instanceof Error ? err.message : err}`);
+  }
+  return new ScriptedBrain(scenario);
+}
+
+/* ── drama manager ──────────────────────────────────────────────── */
+async function perform(reply: Reply): Promise<void> {
+  const token = renderer.token(reply.speaker);
+  token?.showSpeech("speaking");
+  try {
+    await panel.speak(reply);
+  } finally {
+    token?.showSpeech("none");
+  }
+}
+
+const drama = new DramaManager(
+  scenario,
+  makeBrain(cfg),
+  () => computeEarshot(world),
+  (castId) => canHear(world, castId, world.player.x, world.player.y, TALK_RADIUS),
+  perform,
+);
+panel.setBrainLabel(drama.brainLabel);
+panel.setMetersVisible(cfg.showMeters);
+
+/* ── stage overlays ─────────────────────────────────────────────── */
+const captionEl = document.getElementById("caption")!;
+const sfxEl = document.getElementById("sfx")!;
+const endingEl = document.getElementById("ending")!;
+let captionTimer = 0;
+
+function showCaption(text: string): void {
+  captionEl.textContent = text;
+  captionEl.classList.remove("hidden");
+  window.clearTimeout(captionTimer);
+  captionTimer = window.setTimeout(() => captionEl.classList.add("hidden"), 6500);
+}
+
+function showSfx(text: string): void {
+  sfxEl.textContent = text;
+  sfxEl.classList.remove("hidden");
+  sfxEl.style.animation = "none";
+  void sfxEl.offsetWidth; // restart the pop animation
+  sfxEl.style.animation = "";
+  window.setTimeout(() => sfxEl.classList.add("hidden"), 1400);
+}
+
+function showEnding(title: string, caption: string): void {
+  world.frozen = true;
+  endingEl.innerHTML = "";
+  const card = document.createElement("div");
+  card.className = "ending-card";
+  const h1 = document.createElement("h1");
+  h1.textContent = title;
+  const p = document.createElement("p");
+  p.textContent = caption;
+  const again = document.createElement("button");
+  again.textContent = "Host another evening";
+  again.onclick = () => location.reload();
+  card.append(h1, p, again);
+  endingEl.appendChild(card);
+  endingEl.classList.remove("hidden");
+  sayInput.disabled = true;
+  sendBtn.disabled = true;
+}
+
+function applyPoses(values: Record<string, number>): void {
+  for (const c of scenario.cast) {
+    const bands = archetypes[c.archetype]?.poseBands ?? [];
+    const v = values[c.id] ?? 0;
+    let pose: Pose = "neutral";
+    for (const band of bands) if (v >= band.min) pose = band.pose;
+    renderer.token(c.id)?.setPose(pose);
+    const state = world.characters.get(c.id);
+    if (state) state.pose = pose;
+  }
+}
+
+drama.bus.on("event", (e: DramaEvent) => {
+  switch (e.kind) {
+    case "meters":
+      panel.setMeters(e.values, e.tension);
+      applyPoses(e.values);
+      break;
+    case "caption":
+      showCaption(e.text);
+      break;
+    case "sfx":
+      showSfx(e.text);
+      break;
+    case "behaviour": {
+      const c = world.characters.get(e.actor);
+      if (c) {
+        c.intent =
+          e.effect === "approach-player"
+            ? { kind: "approach-player" }
+            : { kind: "point", x: e.target?.x ?? c.x, y: e.target?.y ?? c.y };
+      }
+      break;
+    }
+    case "ending":
+      showEnding(e.title, e.caption);
+      break;
+    case "busy":
+      panel.setBusy(e.busy);
+      sendBtn.disabled = e.busy;
+      break;
+  }
+});
+
+/* ── input bar ──────────────────────────────────────────────────── */
+const sayInput = document.getElementById("say") as HTMLInputElement;
+const sendBtn = document.getElementById("send") as HTMLButtonElement;
+const whisperBtn = document.getElementById("whisper-toggle") as HTMLButtonElement;
+let whispering = false;
+
+whisperBtn.onclick = () => {
+  whispering = !whispering;
+  document.body.classList.toggle("whispering", whispering);
+  whisperBtn.textContent = whispering ? "🤫 whisper" : "🗣 speak";
+  panel.setEarshot(computeEarshot(world), whispering);
+};
+
+function send(): void {
+  const line = sayInput.value.trim();
+  if (!line || drama.busy || drama.ended) return;
+  sayInput.value = "";
+  panel.addPlayerBubble(line, whispering);
+  void drama.submit(line, whispering);
+}
+sendBtn.onclick = send;
+sayInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") send();
+  if (e.key === "Escape") sayInput.blur();
+  e.stopPropagation();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && document.activeElement !== sayInput && !drama.ended) {
+    sayInput.focus();
+    e.preventDefault();
+  }
+});
+worldEl.addEventListener("pointerdown", () => sayInput.blur());
+
+bindMovement(world, () => document.activeElement === sayInput);
+
+/* ── settings drawer ────────────────────────────────────────────── */
+const settingsEl = document.getElementById("settings")!;
+const settingsBtn = document.getElementById("settings-btn") as HTMLButtonElement;
+
+function renderSettings(): void {
+  const key = getAnthropicKey();
+  settingsEl.innerHTML = `
+    <h3>Brain &amp; scenario</h3>
+    <label>NPC brain</label>
+    <select id="cfg-brain">
+      <option value="scripted" ${cfg.brain === "scripted" ? "selected" : ""}>Scripted (offline demo)</option>
+      <option value="anthropic" ${cfg.brain === "anthropic" ? "selected" : ""}>Anthropic API</option>
+      <option value="ollama" ${cfg.brain === "ollama" ? "selected" : ""}>Ollama (local)</option>
+    </select>
+    <label>Anthropic model</label>
+    <input type="text" id="cfg-amodel" value="${cfg.anthropicModel}" />
+    <label>Anthropic API key</label>
+    <input type="password" id="cfg-akey" placeholder="${key ? "•••••••• (saved)" : "sk-ant-…"}" autocomplete="off" />
+    <div class="note">Stored only in this browser's localStorage; sent only to api.anthropic.com.</div>
+    <label>Ollama URL</label>
+    <input type="text" id="cfg-ourl" value="${cfg.ollamaUrl}" />
+    <div class="row">
+      <div>
+        <label>Ollama model</label>
+        <input type="text" id="cfg-omodel" value="${cfg.ollamaModel}" list="ollama-models" />
+        <datalist id="ollama-models"></datalist>
+      </div>
+      <button id="cfg-refresh" class="ghost">List models</button>
+    </div>
+    <label>Scenario</label>
+    <select id="cfg-scenario">
+      ${listScenarios()
+        .map((s) => `<option value="${s.id}" ${s.id === scenario.id ? "selected" : ""}>${s.title}</option>`)
+        .join("")}
+    </select>
+    <div class="check">
+      <input type="checkbox" id="cfg-meters" ${cfg.showMeters ? "checked" : ""} />
+      <label for="cfg-meters">show meters (drama-feel purists: off)</label>
+    </div>
+    <div class="actions">
+      <button id="cfg-cancel" class="ghost">Close</button>
+      <button id="cfg-apply">Apply</button>
+    </div>
+  `;
+
+  settingsEl.querySelector<HTMLButtonElement>("#cfg-refresh")!.onclick = async () => {
+    const url = settingsEl.querySelector<HTMLInputElement>("#cfg-ourl")!.value;
+    const list = settingsEl.querySelector<HTMLDataListElement>("#ollama-models")!;
+    try {
+      const models = await listOllamaModels(url);
+      list.innerHTML = models.map((m) => `<option value="${m}"></option>`).join("");
+      showCaption(models.length ? `Ollama models: ${models.join(", ")}` : "Ollama is up but has no models pulled.");
+    } catch (err) {
+      showCaption(`Could not list Ollama models: ${err instanceof Error ? err.message : err}`);
+    }
+  };
+  settingsEl.querySelector<HTMLButtonElement>("#cfg-cancel")!.onclick = () =>
+    settingsEl.classList.add("hidden");
+  settingsEl.querySelector<HTMLButtonElement>("#cfg-apply")!.onclick = () => {
+    cfg.brain = settingsEl.querySelector<HTMLSelectElement>("#cfg-brain")!.value as Config["brain"];
+    cfg.anthropicModel = settingsEl.querySelector<HTMLInputElement>("#cfg-amodel")!.value.trim();
+    cfg.ollamaUrl = settingsEl.querySelector<HTMLInputElement>("#cfg-ourl")!.value.trim();
+    cfg.ollamaModel = settingsEl.querySelector<HTMLInputElement>("#cfg-omodel")!.value.trim();
+    cfg.showMeters = settingsEl.querySelector<HTMLInputElement>("#cfg-meters")!.checked;
+    const newKey = settingsEl.querySelector<HTMLInputElement>("#cfg-akey")!.value.trim();
+    if (newKey) setAnthropicKey(newKey);
+    const newScenario = settingsEl.querySelector<HTMLSelectElement>("#cfg-scenario")!.value;
+    const scenarioChanged = newScenario !== cfg.scenario;
+    cfg.scenario = newScenario;
+    saveConfig(cfg);
+    if (scenarioChanged) {
+      location.reload();
+      return;
+    }
+    drama.setBrain(makeBrain(cfg));
+    panel.setBrainLabel(drama.brainLabel);
+    panel.setMetersVisible(cfg.showMeters);
+    settingsEl.classList.add("hidden");
+  };
+}
+
+settingsBtn.onclick = () => {
+  if (settingsEl.classList.contains("hidden")) {
+    renderSettings();
+    settingsEl.classList.remove("hidden");
+  } else {
+    settingsEl.classList.add("hidden");
+  }
+};
+
+/* ── game loop ──────────────────────────────────────────────────── */
+let last = performance.now();
+let earshotTick = 0;
+function frame(now: number): void {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  world.update(dt);
+  renderer.update(world, now / 1000);
+  earshotTick += dt;
+  if (earshotTick > 0.15) {
+    earshotTick = 0;
+    panel.setEarshot(computeEarshot(world), whispering);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+drama.start();

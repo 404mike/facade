@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍷</text></svg>" />
+    <title>Party at Trip &amp; Grace's</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="stage">
+        <div id="world"></div>
+        <div id="caption" class="caption hidden"></div>
+        <div id="sfx" class="sfx hidden"></div>
+        <div id="ending" class="ending hidden"></div>
+      </div>
+      <div id="panel"></div>
+    </div>
+    <div id="inputbar">
+      <button id="whisper-toggle" title="Toggle whispering — only characters very close to you will hear">🗣 speak</button>
+      <input id="say" type="text" autocomplete="off" spellcheck="false"
+             placeholder="Say something… (Enter to send, Esc to move with WASD)" />
+      <button id="send">Say</button>
+      <button id="settings-btn" title="Brain settings">⚙</button>
+    </div>
+    <div id="settings" class="hidden"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

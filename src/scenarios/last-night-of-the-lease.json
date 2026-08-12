@@ -1,0 +1,153 @@
+{
+  "id": "last-night-of-the-lease",
+  "title": "Last Night of the Lease",
+  "summary": "Tony and Mel have shared this maisonette for ten years. The lease ends on Saturday and tonight is the 'little send-off' Mel organised. The guest is the mutual friend both of them text first. Nobody has said the word 'after'.",
+  "layout": {
+    "width": 960,
+    "height": 600,
+    "rooms": [
+      { "id": "kitchen", "name": "Kitchen", "x": 20, "y": 20, "w": 340, "h": 160, "floor": "#cfae7c" },
+      { "id": "hall", "name": "Hall", "x": 360, "y": 20, "w": 240, "h": 160, "floor": "#bfa06f" },
+      { "id": "melroom", "name": "Mel's Room", "x": 600, "y": 20, "w": 320, "h": 200, "floor": "#c2a06e" },
+      { "id": "lounge", "name": "Lounge", "x": 20, "y": 180, "w": 580, "h": 400, "floor": "#c8a272" },
+      { "id": "tonyroom", "name": "Tony's Room", "x": 600, "y": 220, "w": 320, "h": 180, "floor": "#c2a06e" },
+      { "id": "terrace", "name": "Terrace", "x": 600, "y": 400, "w": 320, "h": 180, "floor": "#a98f63" }
+    ],
+    "doors": [
+      { "id": "kitchen-hall", "between": ["kitchen", "hall"], "x": 348, "y": 70, "w": 24, "h": 60 },
+      { "id": "hall-lounge", "between": ["hall", "lounge"], "x": 430, "y": 168, "w": 60, "h": 24 },
+      { "id": "kitchen-lounge", "between": ["kitchen", "lounge"], "x": 100, "y": 168, "w": 60, "h": 24 },
+      { "id": "hall-melroom", "between": ["hall", "melroom"], "x": 588, "y": 70, "w": 24, "h": 60 },
+      { "id": "lounge-tonyroom", "between": ["lounge", "tonyroom"], "x": 588, "y": 260, "w": 24, "h": 60 },
+      { "id": "lounge-terrace", "between": ["lounge", "terrace"], "x": 588, "y": 460, "w": 24, "h": 60 },
+      { "id": "tonyroom-terrace", "between": ["tonyroom", "terrace"], "x": 700, "y": 388, "w": 60, "h": 24 }
+    ],
+    "furniture": [
+      { "kind": "counter", "x": 30, "y": 30, "w": 300, "h": 45 },
+      { "kind": "table", "x": 120, "y": 112, "w": 120, "h": 40 },
+      { "kind": "boxes", "x": 380, "y": 36, "w": 70, "h": 50, "label": "Tony's boxes" },
+      { "kind": "shelf", "x": 548, "y": 30, "w": 40, "h": 110, "vertical": true, "label": "coats" },
+      { "kind": "bed", "x": 828, "y": 40, "w": 80, "h": 124, "vertical": true },
+      { "kind": "lamp", "x": 614, "y": 36, "w": 32, "h": 32 },
+      { "kind": "plant", "x": 616, "y": 152, "w": 40, "h": 40 },
+      { "kind": "shelf", "x": 30, "y": 210, "w": 40, "h": 140, "vertical": true, "label": "records" },
+      { "kind": "rug", "x": 120, "y": 390, "w": 230, "h": 120 },
+      { "kind": "sofa", "x": 150, "y": 420, "w": 155, "h": 55 },
+      { "kind": "table", "x": 330, "y": 295, "w": 125, "h": 50, "label": "wine & pizza" },
+      { "kind": "lamp", "x": 520, "y": 530, "w": 34, "h": 34 },
+      { "kind": "bed", "x": 618, "y": 248, "w": 80, "h": 112, "vertical": true },
+      { "kind": "amp", "x": 844, "y": 330, "w": 52, "h": 46, "label": "amp" },
+      { "kind": "boxes", "x": 760, "y": 236, "w": 70, "h": 50 },
+      { "kind": "plant", "x": 866, "y": 416, "w": 44, "h": 44 },
+      { "kind": "table", "x": 716, "y": 500, "w": 50, "h": 38 },
+      { "kind": "chair", "x": 672, "y": 506, "w": 34, "h": 34 },
+      { "kind": "chair", "x": 778, "y": 506, "w": 34, "h": 34 }
+    ],
+    "spawns": {
+      "player": { "x": 480, "y": 90 },
+      "tony": { "x": 390, "y": 380 },
+      "mel": { "x": 300, "y": 120 }
+    }
+  },
+  "player": {
+    "name": "the guest",
+    "avatar": {
+      "style": "openPeeps",
+      "head": "short2",
+      "skin": "cb9e6e",
+      "clothing": "4a4238",
+      "hair": "short",
+      "hairColor": "#241d16"
+    }
+  },
+  "cast": [
+    {
+      "id": "tony",
+      "name": "Tony",
+      "archetype": "free-spirit",
+      "bio": "Session guitarist, occasionally paid. Has been carrying one secret all week and it keeps almost falling out of his mouth when he laughs.",
+      "avatar": {
+        "style": "openPeeps",
+        "head": "dreads1",
+        "facialHair": "full",
+        "skin": "a26d3d",
+        "clothing": "c77b2c",
+        "hair": "bun",
+        "hairColor": "#141210"
+      },
+      "meter": {
+        "name": "candour",
+        "start": 2,
+        "riseTriggers": "encouragement, shared memories, being asked what he actually wants, wine, Mel being out of the room",
+        "fallTriggers": "being managed, guilt-trips, plans presented as decisions"
+      }
+    },
+    {
+      "id": "mel",
+      "name": "Mel",
+      "archetype": "brittle",
+      "bio": "Project manager; made a spreadsheet for the move called FRESH_STARTS_v4.xlsx. Organised tonight down to the napkins. Laughs one notch too loud at Tony's jokes.",
+      "avatar": {
+        "style": "openPeeps",
+        "head": "bun",
+        "skin": "ffdbb4",
+        "clothing": "7e3b4c",
+        "hair": "bun",
+        "hairColor": "#4c2a14"
+      },
+      "meter": {
+        "name": "fraying",
+        "start": 1,
+        "riseTriggers": "jokes about the move, nostalgia sprung on her, plans questioned, Tony and the guest ganging up, the word 'after'",
+        "fallTriggers": "compliments about tonight, practical talk, being backed up in front of Tony"
+      }
+    }
+  ],
+  "relationship": "flatmates for ten years; the lease ends on Saturday; the band ended before that and nobody buried it",
+  "secrets": [
+    "Tony has already paid the deposit on a flat by the sea, alone",
+    "Mel re-reads the old band group chat every night before sleep"
+  ],
+  "tension": { "start": 2 },
+  "beats": [
+    {
+      "id": "the-shattering",
+      "when": "mel.fraying >= 10",
+      "type": "ending",
+      "title": "The Shattering",
+      "sfx": "SMASH!",
+      "caption": "The good bowl — the one from Crete — hits the kitchen floor, and ten years land with it."
+    },
+    {
+      "id": "the-admission",
+      "when": "tony.candour >= 10 && !earshot(mel)",
+      "type": "ending",
+      "title": "The Admission",
+      "caption": "Tony says it out loud at last — the deposit, the sea, the leaving — and the flat goes very quiet."
+    },
+    {
+      "id": "mel-retreats",
+      "when": "mel.fraying >= 7",
+      "type": "behaviour",
+      "actor": "mel",
+      "effect": "retreat-to-point",
+      "target": { "x": 760, "y": 120 },
+      "caption": "Mel remembers something that needs folding in her room."
+    },
+    {
+      "id": "tony-follows",
+      "when": "tony.candour >= 7",
+      "type": "behaviour",
+      "actor": "tony",
+      "effect": "approach-player",
+      "caption": "Tony tops up your glass and doesn't step back."
+    },
+    {
+      "id": "ten-years",
+      "when": "tension >= 8",
+      "type": "caption",
+      "caption": "Ten years of shared groceries hang in the air."
+    }
+  ],
+  "captions": { "open": "9:40 pm. Half the flat is in boxes. The other half is pretending not to notice." }
+}

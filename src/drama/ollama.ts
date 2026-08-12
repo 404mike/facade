@@ -1,0 +1,63 @@
+import type { BrainResult } from "../types";
+import { BrainError, type BrainTurn, type DramaBrain } from "./brain";
+import { parseBrainJson } from "./parse";
+
+/**
+ * Primary NPC brain (§2): local Ollama, POST /api/chat with format:"json".
+ * Same contract as AnthropicBrain — the swap is a config flag.
+ */
+export class OllamaBrain implements DramaBrain {
+  readonly label: string;
+
+  constructor(
+    private baseUrl: string,
+    private model: string,
+  ) {
+    this.label = `Ollama (${model})`;
+  }
+
+  async respond(turn: BrainTurn): Promise<BrainResult> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 90_000);
+    let res: Response;
+    try {
+      res = await fetch(`${this.baseUrl.replace(/\/$/, "")}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: this.model,
+          stream: false,
+          format: "json",
+          options: { temperature: 0.8, num_predict: 400 },
+          messages: [
+            { role: "system", content: turn.system },
+            ...turn.messages,
+          ],
+        }),
+      });
+    } catch (err) {
+      throw new BrainError(
+        `Could not reach Ollama at ${this.baseUrl} — is it running? ` +
+          `(If it is, check OLLAMA_ORIGINS.) ${err instanceof Error ? err.message : ""}`,
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      throw new BrainError(`Ollama ${res.status}: ${body.slice(0, 200)}`);
+    }
+    const data = (await res.json()) as { message?: { content?: string } };
+    const content = data.message?.content ?? "";
+    return parseBrainJson(content, turn.meterKeys, turn.speakers);
+  }
+}
+
+/** List locally pulled models for the settings UI. */
+export async function listOllamaModels(baseUrl: string): Promise<string[]> {
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/tags`);
+  if (!res.ok) throw new BrainError(`Ollama ${res.status}`);
+  const data = (await res.json()) as { models?: { name: string }[] };
+  return (data.models ?? []).map((m) => m.name);
+}

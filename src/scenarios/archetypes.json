@@ -1,0 +1,63 @@
+[
+  {
+    "id": "controlling",
+    "fragment": "needs to run the room; hospitality as performance; corrects their partner in front of guests; charm curdles into point-scoring the moment status is challenged; never admits a plan has gone wrong",
+    "statusWords": ["expansive", "hostly", "brisk", "clipped", "needled", "simmering", "volcanic"],
+    "poseBands": [
+      { "min": 0, "pose": "carryingDrink" },
+      { "min": 4, "pose": "neutral" },
+      { "min": 7, "pose": "pointing" },
+      { "min": 9, "pose": "handsOnHips" }
+    ],
+    "riseRate": 1,
+    "fallRate": 1
+  },
+  {
+    "id": "guarded",
+    "fragment": "gives nothing away; deflects with dry irony; watches their partner for permission to speak; warms only in private, and even then in fragments; retreats instantly if crowded",
+    "statusWords": ["shuttered", "polite", "wry", "thawing", "candid", "unguarded", "spilling"],
+    "poseBands": [
+      { "min": 0, "pose": "armsCrossed" },
+      { "min": 3, "pose": "neutral" },
+      { "min": 7, "pose": "carryingDrink" }
+    ],
+    "riseRate": 1,
+    "fallRate": 1
+  },
+  {
+    "id": "free-spirit",
+    "fragment": "allergic to plans and leases; jokes at gravestones; honesty comes out sideways, usually as a bit; encouragement makes them say the true thing they've been circling all night",
+    "statusWords": ["breezy", "playful", "wry", "warming", "frank", "confiding", "bared"],
+    "poseBands": [
+      { "min": 0, "pose": "carryingDrink" },
+      { "min": 5, "pose": "neutral" },
+      { "min": 8, "pose": "pointing" }
+    ],
+    "riseRate": 1,
+    "fallRate": 1
+  },
+  {
+    "id": "brittle",
+    "fragment": "held together by routine and a tidy calendar; smiles while fraying; small things land like anvils; laughter one notch too loud; when it cracks, it cracks all at once",
+    "statusWords": ["composed", "bright", "tight", "flickering", "strained", "cracking", "shattered"],
+    "poseBands": [
+      { "min": 0, "pose": "neutral" },
+      { "min": 4, "pose": "armsCrossed" },
+      { "min": 8, "pose": "handsOnHips" }
+    ],
+    "riseRate": 1,
+    "fallRate": 1
+  },
+  {
+    "id": "reckless",
+    "fragment": "escalates for fun; borrows trouble and lends chaos; loyalty fierce and misapplied; mistakes an audience for permission",
+    "statusWords": ["idle", "sparking", "stirring", "goading", "reckless", "burning", "detonating"],
+    "poseBands": [
+      { "min": 0, "pose": "neutral" },
+      { "min": 5, "pose": "pointing" },
+      { "min": 8, "pose": "handsOnHips" }
+    ],
+    "riseRate": 1,
+    "fallRate": 1
+  }
+]

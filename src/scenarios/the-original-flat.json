@@ -1,0 +1,144 @@
+{
+  "id": "the-original-flat",
+  "title": "Party at Trip & Grace's",
+  "summary": "Trip and Grace, married eight years, are hosting a small drinks party in their newly renovated flat. The guest — an old friend of both — has arrived mid-argument, and neither host will admit the argument exists.",
+  "layout": {
+    "width": 960,
+    "height": 600,
+    "rooms": [
+      { "id": "hall", "name": "Hall", "x": 20, "y": 20, "w": 260, "h": 170, "floor": "#bfa06f" },
+      { "id": "kitchen", "name": "Kitchen", "x": 280, "y": 20, "w": 300, "h": 170, "floor": "#cfae7c" },
+      { "id": "bedroom", "name": "Bedroom", "x": 580, "y": 20, "w": 340, "h": 230, "floor": "#c2a06e" },
+      { "id": "lounge", "name": "Lounge", "x": 20, "y": 190, "w": 560, "h": 390, "floor": "#c8a272" },
+      { "id": "balcony", "name": "Balcony", "x": 580, "y": 250, "w": 340, "h": 330, "floor": "#a98f63" }
+    ],
+    "doors": [
+      { "id": "hall-lounge", "between": ["hall", "lounge"], "x": 90, "y": 178, "w": 60, "h": 24 },
+      { "id": "kitchen-lounge", "between": ["kitchen", "lounge"], "x": 400, "y": 178, "w": 60, "h": 24 },
+      { "id": "hall-kitchen", "between": ["hall", "kitchen"], "x": 268, "y": 70, "w": 24, "h": 60 },
+      { "id": "bedroom-lounge", "between": ["bedroom", "lounge"], "x": 568, "y": 196, "w": 24, "h": 48 },
+      { "id": "lounge-balcony", "between": ["lounge", "balcony"], "x": 568, "y": 340, "w": 24, "h": 60 },
+      { "id": "bedroom-balcony", "between": ["bedroom", "balcony"], "x": 700, "y": 238, "w": 60, "h": 24 }
+    ],
+    "furniture": [
+      { "kind": "shelf", "x": 30, "y": 34, "w": 40, "h": 120, "vertical": true, "label": "coats" },
+      { "kind": "counter", "x": 292, "y": 30, "w": 276, "h": 45 },
+      { "kind": "table", "x": 350, "y": 110, "w": 140, "h": 40 },
+      { "kind": "bed", "x": 800, "y": 46, "w": 90, "h": 130, "vertical": true },
+      { "kind": "lamp", "x": 606, "y": 40, "w": 34, "h": 34 },
+      { "kind": "rug", "x": 100, "y": 400, "w": 210, "h": 115 },
+      { "kind": "sofa", "x": 125, "y": 430, "w": 155, "h": 55 },
+      { "kind": "table", "x": 165, "y": 355, "w": 75, "h": 40 },
+      { "kind": "counter", "x": 415, "y": 225, "w": 120, "h": 45, "label": "drinks" },
+      { "kind": "lamp", "x": 46, "y": 214, "w": 34, "h": 34 },
+      { "kind": "painting", "x": 250, "y": 194, "w": 64, "h": 12, "label": "wedding photo" },
+      { "kind": "plant", "x": 862, "y": 296, "w": 44, "h": 44 },
+      { "kind": "table", "x": 728, "y": 470, "w": 56, "h": 40 },
+      { "kind": "chair", "x": 682, "y": 476, "w": 34, "h": 34 },
+      { "kind": "chair", "x": 796, "y": 476, "w": 34, "h": 34 }
+    ],
+    "spawns": {
+      "player": { "x": 150, "y": 70 },
+      "trip": { "x": 480, "y": 300 },
+      "grace": { "x": 140, "y": 385 }
+    }
+  },
+  "player": {
+    "name": "the guest",
+    "avatar": {
+      "style": "openPeeps",
+      "head": "short2",
+      "skin": "cb9e6e",
+      "clothing": "4a4238",
+      "hair": "short",
+      "hairColor": "#241d16"
+    }
+  },
+  "cast": [
+    {
+      "id": "trip",
+      "name": "Trip",
+      "archetype": "controlling",
+      "bio": "Advertising executive. Chose every fitting in the flat himself and gives the tour unprompted. Has a toast planned for later and keeps patting the pocket it's in.",
+      "avatar": {
+        "style": "openPeeps",
+        "head": "short5",
+        "facialHair": "goatee1",
+        "skin": "edb98a",
+        "clothing": "2c3e66",
+        "hair": "short",
+        "hairColor": "#2f2418"
+      },
+      "meter": {
+        "name": "aggression",
+        "start": 1,
+        "riseTriggers": "status attacks, the guest siding with Grace, jokes about his taste or career, interruptions to his hosting",
+        "fallTriggers": "flattery about his career or the flat, being treated as the room's authority"
+      }
+    },
+    {
+      "id": "grace",
+      "name": "Grace",
+      "archetype": "guarded",
+      "bio": "Gave up painting for 'interiors'. Refers to the flat as 'Trip's project'. Keeps drifting toward the kitchen where the good knives and the quiet are.",
+      "avatar": {
+        "style": "openPeeps",
+        "head": "long",
+        "skin": "e5a07e",
+        "clothing": "7e3b4c",
+        "hair": "long",
+        "hairColor": "#26170f"
+      },
+      "meter": {
+        "name": "openness",
+        "start": 1,
+        "riseTriggers": "genuine questions about her (not the flat), sympathy offered out of Trip's earshot, anyone naming the tension in the room",
+        "fallTriggers": "being spoken for, praise for the flat, the guest performing for Trip"
+      }
+    }
+  ],
+  "relationship": "married eight years; the flat was meant to fix it",
+  "secrets": [
+    "Grace never wanted the flat",
+    "Trip rehearsed the toast in the mirror"
+  ],
+  "tension": { "start": 1 },
+  "beats": [
+    {
+      "id": "broken-glass",
+      "when": "trip.aggression >= 10",
+      "type": "ending",
+      "title": "The Broken Glass",
+      "sfx": "CRASH!",
+      "caption": "A wine glass meets the new feature wall. Nobody moves. The party is over."
+    },
+    {
+      "id": "confession",
+      "when": "grace.openness >= 10 && !earshot(trip)",
+      "type": "ending",
+      "title": "The Confession",
+      "caption": "Quietly, so it can never be unsaid: Grace tells the truth about the flat, the toast, all of it."
+    },
+    {
+      "id": "trip-advances",
+      "when": "trip.aggression >= 7",
+      "type": "behaviour",
+      "actor": "trip",
+      "effect": "approach-player",
+      "caption": "Trip sets his glass down a little too carefully and crosses the room."
+    },
+    {
+      "id": "grace-thaws",
+      "when": "grace.openness >= 5",
+      "type": "caption",
+      "caption": "Grace's shoulders drop half an inch. She almost laughs."
+    },
+    {
+      "id": "thick-air",
+      "when": "tension >= 8",
+      "type": "caption",
+      "caption": "The room feels smaller than it did an hour ago."
+    }
+  ],
+  "captions": { "open": "8:12 pm. The wine is open. So is the argument." }
+}

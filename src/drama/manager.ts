@@ -1,0 +1,217 @@
+import type { Beat, BrainResult, DramaEvent, EarshotState, Reply, Scenario } from "../types";
+import { Bus } from "../bus";
+import { archetypes, meterPolarity } from "../scenarios";
+import { evaluateBeat } from "./beats";
+import { BrainError, type BrainTurn, type DramaBrain } from "./brain";
+import { buildSystemPrompt, camelKey } from "./prompt";
+
+const RECOVERY_LINES = [
+  "The moment curdles; the conversation finds its feet again.",
+  "Somewhere a cork squeaks. Everyone pretends that was the interruption.",
+  "A beat. The kind estate agents call 'characterful'.",
+];
+
+const HISTORY_LIMIT = 20; // ~10 exchanges (§4)
+
+/**
+ * The drama manager (§3): plain code, no rendering. Holds meters, the beat
+ * table, conversation history; builds prompts, applies deltas, fires beats.
+ */
+export class DramaManager {
+  readonly bus = new Bus<{ event: DramaEvent }>();
+  readonly meters: Record<string, number> = {}; // castId → value
+  tension: number;
+  ended = false;
+  busy = false;
+
+  private history: { role: "user" | "assistant"; content: string }[] = [];
+  private fired = new Set<string>();
+  private recoveryIdx = 0;
+
+  constructor(
+    private scenario: Scenario,
+    private brain: DramaBrain,
+    private getEarshot: () => EarshotState,
+    /** whether `castId` can hear the player right now, at talking volume */
+    private hears: (castId: string) => boolean,
+    /** plays a reply (typewriter etc.); resolves when done */
+    private perform: (reply: Reply) => Promise<void>,
+  ) {
+    for (const c of scenario.cast) this.meters[c.id] = c.meter.start;
+    this.tension = scenario.tension.start;
+  }
+
+  setBrain(brain: DramaBrain): void {
+    this.brain = brain;
+  }
+
+  get brainLabel(): string {
+    return this.brain.label;
+  }
+
+  start(): void {
+    this.emit({ kind: "caption", text: this.scenario.captions.open });
+    this.emitMeters();
+  }
+
+  private emit(event: DramaEvent): void {
+    this.bus.emit("event", event);
+  }
+
+  private emitMeters(): void {
+    this.emit({ kind: "meters", values: { ...this.meters }, tension: this.tension });
+  }
+
+  private meterKeys(): string[] {
+    return [...this.scenario.cast.map((c) => camelKey(c.id, c.meter.name)), "tension"];
+  }
+
+  async submit(rawLine: string, whisper: boolean): Promise<void> {
+    const line = rawLine.trim();
+    if (!line || this.busy || this.ended) return;
+
+    const earshot = this.getEarshot();
+    const speakers = whisper ? earshot.whisperHearers : earshot.hearers;
+    if (!speakers.length) {
+      this.emit({
+        kind: "caption",
+        text: whisper
+          ? "You whisper to the empty air. Get closer if you want an audience."
+          : "Nobody is near enough to hear you.",
+      });
+      return;
+    }
+
+    this.busy = true;
+    this.emit({ kind: "busy", busy: true });
+
+    const system = buildSystemPrompt(
+      this.scenario,
+      { meters: this.meters, tension: this.tension },
+      earshot,
+      whisper,
+    );
+    const userContent = `${this.scenario.player.name} (in the ${earshot.playerRoom}${whisper ? ", whispering" : ""}): "${line}"`;
+    const turn: BrainTurn = {
+      system,
+      messages: [...this.history, { role: "user", content: userContent }],
+      meterKeys: this.meterKeys(),
+      speakers,
+    };
+
+    let result: BrainResult;
+    try {
+      result = await this.brain.respond(turn);
+    } catch (err) {
+      const reason = err instanceof BrainError ? err.message : String(err);
+      console.warn("brain failure:", reason);
+      this.emit({
+        kind: "caption",
+        text: `${RECOVERY_LINES[this.recoveryIdx++ % RECOVERY_LINES.length]} (${reason})`,
+      });
+      this.busy = false;
+      this.emit({ kind: "busy", busy: false });
+      return;
+    }
+
+    // history keeps the raw exchange (§4: last ~10 exchanges)
+    this.history.push(
+      { role: "user", content: userContent },
+      { role: "assistant", content: JSON.stringify(result) },
+    );
+    if (this.history.length > HISTORY_LIMIT) {
+      this.history = this.history.slice(-HISTORY_LIMIT);
+    }
+
+    this.applyDeltas(result.meters);
+    this.emitMeters();
+
+    for (const r of result.replies) {
+      const cast = this.scenario.cast.find((c) => c.id === r.speaker);
+      if (!cast) continue;
+      const hostile = meterPolarity(cast.meter.name) === "hostile";
+      const shout =
+        ["angry", "furious", "volcanic", "shouting", "raging", "livid"].includes(r.emotion) ||
+        (hostile && this.meters[r.speaker] >= 9);
+      await this.perform({
+        speaker: r.speaker,
+        line: r.line,
+        emotion: r.emotion,
+        whisper: whisper && !shout,
+        shout,
+      });
+    }
+
+    this.evaluateBeats();
+    this.busy = false;
+    this.emit({ kind: "busy", busy: false });
+  }
+
+  private applyDeltas(deltas: Record<string, number>): void {
+    for (const [key, d] of Object.entries(deltas)) {
+      if (!d) continue;
+      if (key === "tension") {
+        this.tension = clamp(this.tension + d);
+        continue;
+      }
+      const cast = this.scenario.cast.find((c) => camelKey(c.id, c.meter.name) === key);
+      if (!cast) continue;
+      const arch = archetypes[cast.archetype];
+      const rate = d > 0 ? (arch?.riseRate ?? 1) : (arch?.fallRate ?? 1);
+      this.meters[cast.id] = clamp(this.meters[cast.id] + d * rate);
+    }
+  }
+
+  private evaluateBeats(): void {
+    const ctx = {
+      value: (path: string): number => {
+        if (path === "tension") return this.tension;
+        const [castId, meterName] = path.split(".");
+        const cast = this.scenario.cast.find((c) => c.id === castId);
+        if (!cast || cast.meter.name !== meterName) return NaN;
+        return this.meters[castId];
+      },
+      earshot: (castId: string) => this.hears(castId),
+    };
+
+    for (const beat of this.scenario.beats) {
+      if (this.fired.has(beat.id) || this.ended) continue;
+      if (!evaluateBeat(beat.when, ctx)) continue;
+      this.fired.add(beat.id);
+      this.fireBeat(beat);
+      if (this.ended) break;
+    }
+  }
+
+  private fireBeat(beat: Beat): void {
+    if (beat.sfx) this.emit({ kind: "sfx", text: beat.sfx });
+    switch (beat.type) {
+      case "ending":
+        this.ended = true;
+        this.emit({
+          kind: "ending",
+          title: beat.title ?? "The End",
+          caption: beat.caption ?? "",
+        });
+        break;
+      case "behaviour":
+        if (beat.actor && beat.effect) {
+          this.emit({
+            kind: "behaviour",
+            actor: beat.actor,
+            effect: beat.effect,
+            target: beat.target,
+          });
+        }
+        if (beat.caption) this.emit({ kind: "caption", text: beat.caption });
+        break;
+      case "caption":
+        if (beat.caption) this.emit({ kind: "caption", text: beat.caption });
+        break;
+    }
+  }
+}
+
+function clamp(v: number): number {
+  return Math.max(0, Math.min(12, v));
+}
