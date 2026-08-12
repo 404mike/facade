@@ -3,7 +3,7 @@ import { Bus } from "../bus";
 import { archetypes, meterPolarity } from "../scenarios";
 import { evaluateBeat } from "./beats";
 import { BrainError, type BrainTurn, type DramaBrain } from "./brain";
-import { buildSystemPrompt, camelKey } from "./prompt";
+import { buildSystemPrompt, camelKey, turnMeterKeys } from "./prompt";
 
 const RECOVERY_LINES = [
   "The moment curdles; the conversation finds its feet again.",
@@ -62,10 +62,6 @@ export class DramaManager {
     this.emit({ kind: "meters", values: { ...this.meters }, tension: this.tension });
   }
 
-  private meterKeys(): string[] {
-    return [...this.scenario.cast.map((c) => camelKey(c.id, c.meter.name)), "tension"];
-  }
-
   async submit(rawLine: string, whisper: boolean): Promise<void> {
     const line = rawLine.trim();
     if (!line || this.busy || this.ended) return;
@@ -95,7 +91,7 @@ export class DramaManager {
     const turn: BrainTurn = {
       system,
       messages: [...this.history, { role: "user", content: userContent }],
-      meterKeys: this.meterKeys(),
+      meterKeys: turnMeterKeys(this.scenario, speakers),
       speakers,
     };
 
@@ -125,6 +121,17 @@ export class DramaManager {
 
     this.applyDeltas(result.meters);
     this.emitMeters();
+
+    if (!result.replies.length) {
+      // the model moved the meters but gave no usable line — play it as a beat
+      const loudest = this.scenario.cast.find((c) => speakers.includes(c.id));
+      this.emit({
+        kind: "caption",
+        text: loudest
+          ? `${loudest.name} lets it hang in the air.`
+          : "The line lands on silence.",
+      });
+    }
 
     for (const r of result.replies) {
       const cast = this.scenario.cast.find((c) => c.id === r.speaker);

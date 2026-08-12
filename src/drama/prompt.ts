@@ -5,6 +5,19 @@ export function camelKey(castId: string, meterName: string): string {
   return castId + meterName[0].toUpperCase() + meterName.slice(1);
 }
 
+/**
+ * Privacy mechanic: only characters who can hear the guest may have their
+ * meter moved this turn (tension always moves — it's the room's meter).
+ */
+export function turnMeterKeys(scenario: Scenario, speakers: string[]): string[] {
+  return [
+    ...scenario.cast
+      .filter((c) => speakers.includes(c.id))
+      .map((c) => camelKey(c.id, c.meter.name)),
+    "tension",
+  ];
+}
+
 export interface PromptState {
   meters: Record<string, number>; // castId → value
   tension: number;
@@ -20,8 +33,9 @@ export function buildSystemPrompt(
   earshot: EarshotState,
   whispering: boolean,
 ): string {
-  const meterKeys = [...scenario.cast.map((c) => camelKey(c.id, c.meter.name)), "tension"];
   const hearerSet = new Set(whispering ? earshot.whisperHearers : earshot.hearers);
+  const hearers = scenario.cast.filter((c) => hearerSet.has(c.id));
+  const meterKeys = turnMeterKeys(scenario, [...hearerSet]);
 
   const bibles = scenario.cast
     .map((c) => {
@@ -65,7 +79,8 @@ The guest ("${scenario.player.name}") is in the ${earshot.playerRoom}${whisperin
 ${earshotFacts}
 
 ## Your reply — JSON only, nothing else
-{"replies":[{"speaker":"<cast id>","line":"<max ~28 words>","emotion":"<one word>"}],"meters":{${meterKeys.map((k) => `"${k}":0`).join(",")}}}
+{"replies":[{"speaker":${hearers.map((c) => `"${c.id}"`).join(" or ")},"line":"what they say, max ~28 words","emotion":"one word"}],"meters":{${meterKeys.map((k) => `"${k}":0`).join(",")}}}
+The "speaker" value must be exactly one of: ${hearers.map((c) => c.id).join(", ")}. Never write a placeholder. Only the meters listed above exist this turn.
 
 Rules:
 - 1 or 2 replies maximum. Only characters who CAN hear the guest may speak. It is fine for a second character in earshot to react to the first.
