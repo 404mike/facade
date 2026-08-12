@@ -16,6 +16,7 @@ import { DiceBearPortraits, meterPolarity } from "./panel/portraits";
 
 const cfg = loadConfig();
 const scenario = getScenario(cfg.scenario);
+document.title = scenario.title;
 
 /* ── world ──────────────────────────────────────────────────────── */
 const world = new World(
