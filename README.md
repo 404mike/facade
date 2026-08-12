@@ -16,7 +16,15 @@ npm run dev
 - **Talk** by pressing Enter and typing. The 🗣/🤫 button toggles whispering —
   only characters standing very close hear a whisper, and what a character
   can't hear can't move their meter. Walls block earshot entirely.
-- **⚙ settings** picks the scenario and the NPC brain.
+- **Lead them around.** Characters can be talked into moving: "come with me",
+  "follow me to the balcony", "wait here", "go and check on the kitchen".
+  Willing characters follow you room to room (A* pathfinding around the
+  furniture) or head off on their own; refusal happens in character. Getting
+  someone alone is how the private endings open up.
+- **⚙ settings** picks the scenario, the NPC brain, and the **NPC mode**:
+  *authored drama* (replies gated by character state — the default) or
+  *responsive* (everyone in earshot always answers and mirrors your tone,
+  positive or negative).
 
 ## Brains
 

@@ -1,6 +1,7 @@
 /** Brain + UI configuration persisted to localStorage. */
 
 export type BrainKind = "anthropic" | "ollama" | "scripted";
+export type NpcMode = "drama" | "responsive";
 
 export interface Config {
   brain: BrainKind;
@@ -9,6 +10,8 @@ export interface Config {
   ollamaUrl: string;
   showMeters: boolean;
   scenario: string;
+  /** drama = authored gating; responsive = always answer, match the guest's tone */
+  mode: NpcMode;
 }
 
 const KEY = "facade.config";
@@ -21,6 +24,7 @@ export const DEFAULTS: Config = {
   ollamaUrl: "http://localhost:11434",
   showMeters: true,
   scenario: "the-original-flat",
+  mode: "drama",
 };
 
 export function loadConfig(): Config {

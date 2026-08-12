@@ -12,6 +12,8 @@ export interface BrainTurn {
   rooms: { id: string; name: string }[];
   /** cast ids currently walking with the guest */
   following: string[];
+  /** responsive mode: everyone in earshot answers, matching the guest's tone */
+  responsive: boolean;
 }
 
 /**

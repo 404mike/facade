@@ -1,6 +1,7 @@
 import type { BrainResult, Scenario } from "../types";
 import type { BrainTurn, DramaBrain } from "./brain";
 import { camelKey } from "./prompt";
+import { PROVOKE, WARM, FLATTER, SORE, valenceOf } from "./valence";
 
 /**
  * Deterministic offline brain — a dev/test fallback so the full loop (meters,
@@ -102,10 +103,6 @@ const EMOTIONS: Record<MeterKind, CastInfo["emotions"]> = {
   warm: { low: "wry", mid: "thawing", high: "confiding", crisis: "raw" },
 };
 
-const PROVOKE = /\b(pathetic|ridiculous|shut up|liar|lying|fake|fraud|joke|hate|awful|divorce|leave (him|her)|bully|controlling|tacky|cheap|selfish|coward|boring|failure|mess)\b/i;
-const WARM = /\b(how are you|are you (ok|okay|all ?right)|tell me|i'm listening|listening|understand|sounds hard|must be hard|talk to me|what do you want|honestly|between us|trust|it's ok|go on|really\?)\b/i;
-const FLATTER = /\b(lovely|beautiful|brilliant|impressive|amazing|great (taste|job|career)|stunning|well done|proud|genius)\b/i;
-const SORE = /\b(flat|toast|band|move|moving|boxes|lease|saturday|after|wedding|painting|margate|sea)\b/i;
 const INVITE = /\b(follow me|come with|with me|join me|come along|come on|shall we|let's go|come see|show you|lead the way|this way)\b/i;
 const STAY = /\b(stay here|wait here|stay put|don'?t follow|leave me|give (me|us) a (minute|moment)|stay there)\b/i;
 
@@ -232,7 +229,30 @@ export class ScriptedBrain implements DramaBrain {
     }
 
     const other = audible.find((c) => c !== primary);
-    if (other && (provoked || warm) && Math.abs(meters[primary.key] ?? 0) >= 2) {
+    if (turn.responsive) {
+      // responsive mode: everyone in earshot answers, matching the guest's tone
+      const v = valenceOf(line);
+      const bandFor = (kind: MeterKind): "low" | "mid" | "high" =>
+        kind === "hostile"
+          ? v === "negative" ? "high" : v === "positive" ? "low" : "mid"
+          : v === "negative" ? "low" : v === "positive" ? "high" : "mid";
+      if (!replies[0].move) {
+        const band2 = bandFor(primary.kind);
+        replies[0] = {
+          ...replies[0],
+          line: primary.lines[band2][this.counter % primary.lines[band2].length],
+          emotion: primary.emotions[band2],
+        };
+      }
+      if (other) {
+        const band2 = bandFor(other.kind);
+        replies.push({
+          speaker: other.id,
+          line: other.lines[band2][(this.counter + 1) % other.lines[band2].length],
+          emotion: other.emotions[band2],
+        });
+      }
+    } else if (other && (provoked || warm) && Math.abs(meters[primary.key] ?? 0) >= 2) {
       const otherStated = new RegExp(`\\(${other.key}\\) is now (\\d+)`).exec(turn.system);
       const otherVal = otherStated ? parseInt(otherStated[1], 10) : 3;
       const otherBand = otherVal >= 10 ? "crisis" : otherVal >= 7 ? "high" : otherVal >= 4 ? "mid" : "low";

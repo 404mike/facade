@@ -33,6 +33,7 @@ export function buildSystemPrompt(
   earshot: EarshotState,
   whispering: boolean,
   following: string[] = [],
+  responsive = false,
 ): string {
   const hearerSet = new Set(whispering ? earshot.whisperHearers : earshot.hearers);
   const hearers = scenario.cast.filter((c) => hearerSet.has(c.id));
@@ -91,7 +92,12 @@ Worked example — the guest says "come and see the ${scenario.layout.rooms[1].n
 {"replies":[{"speaker":"${hearers[0]?.id ?? scenario.cast[0].id}","line":"After you, then.","emotion":"game","move":"${scenario.layout.rooms[1].id}"}],"meters":{${meterKeys.map((k) => `"${k}":0`).join(",")}}}
 
 Rules:
-- 1 or 2 replies maximum. Only characters who CAN hear the guest may speak. It is fine for a second character in earshot to react to the first.
+${
+  responsive
+    ? `- EVERY character who CAN hear the guest replies this turn — nobody goes quiet, however tense or awkward things are. One reply each, in earshot order.
+- Match the guest's register: meet warmth with warmth, jokes with play, needling with needling, hostility head-on. The conversation's tone is set by the guest; the characters keep their voices but mirror its direction, positive or negative.`
+    : `- 1 or 2 replies maximum. Only characters who CAN hear the guest may speak. It is fine for a second character in earshot to react to the first.`
+}
 - Characters move only when it fits who they are right now: talked into it, curious, playing host, or looming. An invitation can be declined — refusal happens in the line, with "move":"none". Being led somewhere private is a big step: ${scenario.cast
     .map((c) => c.name)
     .join(" and ")} know exactly what it means to be got on their own.

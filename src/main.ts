@@ -69,6 +69,7 @@ const drama = new DramaManager(
   (castId) => canHear(world, castId, world.player.x, world.player.y, TALK_RADIUS),
   perform,
 );
+drama.mode = cfg.mode;
 panel.setBrainLabel(drama.brainLabel);
 panel.setMetersVisible(cfg.showMeters);
 
@@ -217,6 +218,11 @@ function renderSettings(): void {
       <option value="anthropic" ${cfg.brain === "anthropic" ? "selected" : ""}>Anthropic API</option>
       <option value="ollama" ${cfg.brain === "ollama" ? "selected" : ""}>Ollama (local)</option>
     </select>
+    <label>NPC mode</label>
+    <select id="cfg-mode">
+      <option value="drama" ${cfg.mode === "drama" ? "selected" : ""}>Authored drama — replies gated by character state</option>
+      <option value="responsive" ${cfg.mode === "responsive" ? "selected" : ""}>Responsive — always answer, match the guest's tone</option>
+    </select>
     <label>Anthropic model</label>
     <input type="text" id="cfg-amodel" value="${cfg.anthropicModel}" />
     <label>Anthropic API key</label>
@@ -263,6 +269,7 @@ function renderSettings(): void {
     settingsEl.classList.add("hidden");
   settingsEl.querySelector<HTMLButtonElement>("#cfg-apply")!.onclick = () => {
     cfg.brain = settingsEl.querySelector<HTMLSelectElement>("#cfg-brain")!.value as Config["brain"];
+    cfg.mode = settingsEl.querySelector<HTMLSelectElement>("#cfg-mode")!.value as Config["mode"];
     cfg.anthropicModel = settingsEl.querySelector<HTMLInputElement>("#cfg-amodel")!.value.trim();
     cfg.ollamaUrl = settingsEl.querySelector<HTMLInputElement>("#cfg-ourl")!.value.trim();
     cfg.ollamaModel = settingsEl.querySelector<HTMLInputElement>("#cfg-omodel")!.value.trim();
@@ -278,6 +285,7 @@ function renderSettings(): void {
       return;
     }
     drama.setBrain(makeBrain(cfg));
+    drama.mode = cfg.mode;
     panel.setBrainLabel(drama.brainLabel);
     panel.setMetersVisible(cfg.showMeters);
     settingsEl.classList.add("hidden");

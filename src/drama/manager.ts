@@ -4,6 +4,22 @@ import { archetypes, meterPolarity } from "../scenarios";
 import { evaluateBeat } from "./beats";
 import { BrainError, type BrainTurn, type DramaBrain } from "./brain";
 import { buildSystemPrompt, camelKey, turnMeterKeys } from "./prompt";
+import { valenceOf } from "./valence";
+import { meterPolarity as polarityOf } from "../scenarios";
+
+/** responsive mode's guaranteed answer when a brain returns no usable line */
+const RESPONSIVE_FALLBACK = {
+  hostile: {
+    positive: { line: "Well — someone came ready to enjoy themselves. Good.", emotion: "hostly" },
+    negative: { line: "Say that again. Slowly.", emotion: "needled" },
+    neutral: { line: "Go on. You have my attention.", emotion: "level" },
+  },
+  warm: {
+    positive: { line: "Careful — I might actually start enjoying this party.", emotion: "warming" },
+    negative: { line: "That's a bit much, even for tonight.", emotion: "bruised" },
+    neutral: { line: "Mm. I'm listening.", emotion: "level" },
+  },
+} as const;
 
 const RECOVERY_LINES = [
   "The moment curdles; the conversation finds its feet again.",
@@ -23,6 +39,8 @@ export class DramaManager {
   tension: number;
   ended = false;
   busy = false;
+  /** "drama" = authored gating; "responsive" = always answer, match the guest's tone */
+  mode: "drama" | "responsive" = "drama";
 
   private history: { role: "user" | "assistant"; content: string }[] = [];
   private fired = new Set<string>();
@@ -83,12 +101,14 @@ export class DramaManager {
     this.busy = true;
     this.emit({ kind: "busy", busy: true });
 
+    const responsive = this.mode === "responsive";
     const system = buildSystemPrompt(
       this.scenario,
       { meters: this.meters, tension: this.tension },
       earshot,
       whisper,
       [...this.following],
+      responsive,
     );
     const userContent = `${this.scenario.player.name} (in the ${earshot.playerRoom}${whisper ? ", whispering" : ""}): "${line}"`;
     const turn: BrainTurn = {
@@ -98,6 +118,7 @@ export class DramaManager {
       speakers,
       rooms: this.scenario.layout.rooms.map((r) => ({ id: r.id, name: r.name })),
       following: [...this.following],
+      responsive,
     };
 
     let result: BrainResult;
@@ -122,6 +143,16 @@ export class DramaManager {
     );
     if (this.history.length > HISTORY_LIMIT) {
       this.history = this.history.slice(-HISTORY_LIMIT);
+    }
+
+    // responsive mode guarantees an answer even when the model returns none
+    if (responsive && !result.replies.length && speakers.length) {
+      const cast = this.scenario.cast.find((c) => c.id === speakers[0]);
+      if (cast) {
+        const fallback =
+          RESPONSIVE_FALLBACK[polarityOf(cast.meter.name)][valenceOf(line)];
+        result.replies.push({ speaker: cast.id, ...fallback });
+      }
     }
 
     try {

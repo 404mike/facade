@@ -49,20 +49,18 @@ export class World {
   private walkRects: Rect[];
   private obstacles: Rect[];
   private input = { up: false, down: false, left: false, right: false };
-  /** roomId → doors leading out of it */
-  private adjacency = new Map<string, { door: Rect; to: string }[]>();
   private roomCenters = new Map<string, { x: number; y: number }>();
+  /** pathfinding grid: CELL-sized, 1 = the token centre may stand here */
+  private static readonly CELL = 16;
+  private cols = 0;
+  private rows = 0;
+  private grid!: Uint8Array;
+  private paths = new Map<string, { points: { x: number; y: number }[]; goal: { x: number; y: number }; at: number; stallFor: number }>();
+  private clock = 0;
   frozen = false;
 
   constructor(layout: Layout, npcIds: string[]) {
     this.layout = layout;
-    for (const d of layout.doors) {
-      const [a, b] = d.between;
-      if (!this.adjacency.has(a)) this.adjacency.set(a, []);
-      if (!this.adjacency.has(b)) this.adjacency.set(b, []);
-      this.adjacency.get(a)!.push({ door: d, to: b });
-      this.adjacency.get(b)!.push({ door: d, to: a });
-    }
     this.walkRects = [
       ...layout.rooms.map((r) => inflate(r, -WALL_PAD)),
       ...layout.doors.map((d) =>
@@ -76,6 +74,15 @@ export class World {
       .map((f) => inflate(f, TOKEN_RADIUS - 2));
     for (const r of layout.rooms) {
       this.roomCenters.set(r.id, this.walkablePointIn(r));
+    }
+    const CELL = World.CELL;
+    this.cols = Math.ceil(layout.width / CELL);
+    this.rows = Math.ceil(layout.height / CELL);
+    this.grid = new Uint8Array(this.cols * this.rows);
+    for (let row = 0; row < this.rows; row++) {
+      for (let col = 0; col < this.cols; col++) {
+        this.grid[row * this.cols + col] = this.walkable(col * CELL + CELL / 2, row * CELL + CELL / 2) ? 1 : 0;
+      }
     }
 
     const spawn = (id: string) => {
@@ -157,52 +164,6 @@ export class World {
     return this.layout.rooms.some((r) => r.id === roomId);
   }
 
-  /**
-   * Next waypoint for a character heading to any of `targetRooms`: straight
-   * at the goal when already in one of them, otherwise the centre of the
-   * first door along the shortest room-to-room path (BFS over the flat).
-   */
-  private nextWaypoint(
-    c: CharacterState,
-    targetRooms: Set<string>,
-    goal: { x: number; y: number },
-  ): { x: number; y: number; final: boolean } {
-    const here = this.roomsAt(c.x, c.y);
-    for (const r of here) if (targetRooms.has(r)) return { ...goal, final: true };
-
-    const prev = new Map<string, { room: string; door: Rect } | null>();
-    const queue: string[] = [];
-    for (const r of here) {
-      prev.set(r, null);
-      queue.push(r);
-    }
-    let found: string | undefined;
-    while (queue.length) {
-      const room = queue.shift()!;
-      if (targetRooms.has(room)) {
-        found = room;
-        break;
-      }
-      for (const edge of this.adjacency.get(room) ?? []) {
-        if (prev.has(edge.to)) continue;
-        prev.set(edge.to, { room, door: edge.door });
-        queue.push(edge.to);
-      }
-    }
-    if (!found) return { ...goal, final: true }; // disconnected — walk hopeful
-    // walk back to the first hop out of the current room
-    let cursor = found;
-    let firstDoor: Rect | undefined;
-    while (cursor) {
-      const p = prev.get(cursor);
-      if (!p) break;
-      firstDoor = p.door;
-      cursor = p.room;
-    }
-    if (!firstDoor) return { ...goal, final: true };
-    return { x: firstDoor.x + firstDoor.w / 2, y: firstDoor.y + firstDoor.h / 2, final: false };
-  }
-
   private step(c: CharacterState, dx: number, dy: number): boolean {
     let moved = false;
     if (dx !== 0 && this.walkable(c.x + dx, c.y)) {
@@ -216,54 +177,160 @@ export class World {
     return moved;
   }
 
-  private obstacleAt(x: number, y: number): Rect | undefined {
-    return this.obstacles.find((r) => contains(r, x, y));
+  /* ── A* pathfinding over the walkable grid (NPCs must not snag) ── */
+
+  private cellWalkable(col: number, row: number): boolean {
+    return col >= 0 && row >= 0 && col < this.cols && row < this.rows && this.grid[row * this.cols + col] === 1;
   }
 
-  /**
-   * NPC step toward a waypoint with axis-slide, plus full-speed steering
-   * around blocking furniture (straight-line seek deadlocks on a rect face
-   * when the perpendicular pull shrinks to zero).
-   */
-  private seekStep(c: CharacterState, tx: number, ty: number, speed: number): boolean {
-    const dx = tx - c.x;
-    const dy = ty - c.y;
+  private nearestCell(x: number, y: number): { col: number; row: number } | undefined {
+    const CELL = World.CELL;
+    const col = Math.max(0, Math.min(this.cols - 1, Math.floor(x / CELL)));
+    const row = Math.max(0, Math.min(this.rows - 1, Math.floor(y / CELL)));
+    if (this.cellWalkable(col, row)) return { col, row };
+    for (let radius = 1; radius <= 6; radius++) {
+      for (let dr = -radius; dr <= radius; dr++) {
+        for (let dc = -radius; dc <= radius; dc++) {
+          if (Math.max(Math.abs(dr), Math.abs(dc)) !== radius) continue;
+          if (this.cellWalkable(col + dc, row + dr)) return { col: col + dc, row: row + dr };
+        }
+      }
+    }
+    return undefined;
+  }
+
+  /** straight-segment clearance check, sampled */
+  private lineWalkable(x1: number, y1: number, x2: number, y2: number): boolean {
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    const steps = Math.max(1, Math.ceil(dist / 6));
+    for (let i = 1; i <= steps; i++) {
+      if (!this.walkable(x1 + ((x2 - x1) * i) / steps, y1 + ((y2 - y1) * i) / steps)) return false;
+    }
+    return true;
+  }
+
+  /** A* (8-connected, no corner cutting) → LOS-smoothed world waypoints */
+  private findPath(fx: number, fy: number, tx: number, ty: number): { x: number; y: number }[] {
+    const CELL = World.CELL;
+    if (this.lineWalkable(fx, fy, tx, ty)) return [{ x: tx, y: ty }];
+    const start = this.nearestCell(fx, fy);
+    const goal = this.nearestCell(tx, ty);
+    if (!start || !goal) return [{ x: tx, y: ty }];
+
+    const idx = (col: number, row: number) => row * this.cols + col;
+    const startI = idx(start.col, start.row);
+    const goalI = idx(goal.col, goal.row);
+    const gScore = new Map<number, number>([[startI, 0]]);
+    const cameFrom = new Map<number, number>();
+    const open = new Map<number, number>(); // index → f
+    const h = (col: number, row: number) => {
+      const dc = Math.abs(col - goal.col);
+      const dr = Math.abs(row - goal.row);
+      return Math.max(dc, dr) + 0.41 * Math.min(dc, dr);
+    };
+    open.set(startI, h(start.col, start.row));
+
+    let found = false;
+    let guard = 0;
+    while (open.size && guard++ < 6000) {
+      let current = -1;
+      let best = Infinity;
+      for (const [i, f] of open) {
+        if (f < best) {
+          best = f;
+          current = i;
+        }
+      }
+      if (current === goalI) {
+        found = true;
+        break;
+      }
+      open.delete(current);
+      const ccol = current % this.cols;
+      const crow = Math.floor(current / this.cols);
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (!dc && !dr) continue;
+          const ncol = ccol + dc;
+          const nrow = crow + dr;
+          if (!this.cellWalkable(ncol, nrow)) continue;
+          // no cutting corners diagonally past a blocked cell
+          if (dc && dr && (!this.cellWalkable(ccol + dc, crow) || !this.cellWalkable(ccol, crow + dr))) continue;
+          const ni = idx(ncol, nrow);
+          const tentative = (gScore.get(current) ?? Infinity) + (dc && dr ? 1.41 : 1);
+          if (tentative < (gScore.get(ni) ?? Infinity)) {
+            gScore.set(ni, tentative);
+            cameFrom.set(ni, current);
+            open.set(ni, tentative + h(ncol, nrow));
+          }
+        }
+      }
+    }
+    if (!found) return [{ x: tx, y: ty }];
+
+    const cells: number[] = [goalI];
+    let cursor = goalI;
+    while (cursor !== startI) {
+      cursor = cameFrom.get(cursor)!;
+      cells.push(cursor);
+    }
+    cells.reverse();
+    const points = cells.map((i) => ({
+      x: (i % this.cols) * CELL + CELL / 2,
+      y: Math.floor(i / this.cols) * CELL + CELL / 2,
+    }));
+    points[points.length - 1] = { x: tx, y: ty };
+
+    // string-pulling: keep only waypoints that break line of sight
+    const smoothed: { x: number; y: number }[] = [];
+    let anchor = { x: fx, y: fy };
+    let i = 0;
+    while (i < points.length) {
+      let furthest = i;
+      for (let j = points.length - 1; j > i; j--) {
+        if (this.lineWalkable(anchor.x, anchor.y, points[j].x, points[j].y)) {
+          furthest = j;
+          break;
+        }
+      }
+      smoothed.push(points[furthest]);
+      anchor = points[furthest];
+      i = furthest + 1;
+    }
+    return smoothed;
+  }
+
+  /** follow the computed path; replans when the goal drifts or progress stalls */
+  private pathStep(c: CharacterState, tx: number, ty: number, speed: number, dt: number): boolean {
+    let path = this.paths.get(c.id);
+    const goalMoved = path ? Math.hypot(path.goal.x - tx, path.goal.y - ty) : Infinity;
+    const stale = !path || goalMoved > 40 || (goalMoved > 4 && this.clock - path.at > 0.7);
+    if (stale || !path!.points.length) {
+      path = { points: this.findPath(c.x, c.y, tx, ty), goal: { x: tx, y: ty }, at: this.clock, stallFor: 0 };
+      this.paths.set(c.id, path);
+    }
+    const waypoint = path!.points[0];
+    if (!waypoint) return false;
+    const dx = waypoint.x - c.x;
+    const dy = waypoint.y - c.y;
     const dist = Math.hypot(dx, dy);
+    if (dist < 7 && path!.points.length > 1) {
+      path!.points.shift();
+      return this.pathStep(c, tx, ty, speed, dt);
+    }
     if (dist < 0.5) return false;
-    const sx = (dx / dist) * speed;
-    const sy = (dy / dist) * speed;
     const before = { x: c.x, y: c.y };
-    this.step(c, sx, sy);
+    this.step(c, (dx / dist) * Math.min(speed, dist), (dy / dist) * Math.min(speed, dist));
     const achieved = Math.hypot(c.x - before.x, c.y - before.y);
-    if (achieved >= speed * 0.45) {
+    if (achieved < speed * 0.3) {
+      path!.stallFor += dt;
+      if (path!.stallFor > 0.45) this.paths.delete(c.id); // wedged — replan next frame
+    } else {
+      path!.stallFor = 0;
+    }
+    if (achieved > 0.01) {
       c.facing = Math.atan2(c.y - before.y, c.x - before.x);
       return true;
-    }
-    // mostly blocked (an asymptotic slide against a rect face counts):
-    // steer around the furniture on the dominant axis
-    const horizontal = Math.abs(dx) >= Math.abs(dy);
-    const rect = horizontal
-      ? this.obstacleAt(c.x + Math.sign(dx) * (speed + 2), c.y)
-      : this.obstacleAt(c.x, c.y + Math.sign(dy) * (speed + 2));
-    if (!rect) return false;
-    if (horizontal) {
-      const dir = Math.abs(c.y - rect.y) < Math.abs(rect.y + rect.h - c.y) ? -1 : 1;
-      for (const d of [dir, -dir]) {
-        if (this.walkable(c.x, c.y + d * speed)) {
-          c.y += d * speed;
-          c.facing = Math.atan2(d, 0);
-          return true;
-        }
-      }
-    } else {
-      const dir = Math.abs(c.x - rect.x) < Math.abs(rect.x + rect.w - c.x) ? -1 : 1;
-      for (const d of [dir, -dir]) {
-        if (this.walkable(c.x + d * speed, c.y)) {
-          c.x += d * speed;
-          c.facing = Math.atan2(0, d);
-          return true;
-        }
-      }
     }
     return false;
   }
@@ -286,40 +353,34 @@ export class World {
       p.moving = false;
     }
 
-    // NPC movement: follow the guest, head for a room, or seek a point —
-    // routed through doors rather than into walls
+    // NPC movement: A*-pathed toward the guest, a room, or a point
+    this.clock += dt;
     let followerIndex = 0;
     for (const c of this.characters.values()) {
       if (c.id === "player") continue;
       c.moving = false;
       if (c.intent && !this.frozen) {
         const intentKind = c.intent.kind;
-        let waypoint: { x: number; y: number; final: boolean } | undefined;
-        let stop = 8;
+        let target: { x: number; y: number } | undefined;
+        let stop = 10;
         if (c.intent.kind === "follow") {
-          waypoint = this.nextWaypoint(c, this.roomsAt(p.x, p.y), { x: p.x, y: p.y });
-          // followers hang back at staggered, polite distances
-          stop = waypoint.final ? 56 + followerIndex++ * 22 : 7;
+          target = { x: p.x, y: p.y };
+          stop = 56 + followerIndex++ * 22;
         } else if (c.intent.kind === "room") {
-          const goal = this.roomCenters.get(c.intent.roomId);
-          if (!goal) {
-            c.intent = undefined;
-          } else {
-            waypoint = this.nextWaypoint(c, new Set([c.intent.roomId]), goal);
-            stop = waypoint.final ? 10 : 7;
-          }
+          target = this.roomCenters.get(c.intent.roomId);
+          if (!target) c.intent = undefined;
         } else {
-          waypoint = { x: c.intent.x, y: c.intent.y, final: true };
-          stop = 10;
+          target = { x: c.intent.x, y: c.intent.y };
         }
-        if (waypoint) {
-          const dist = Math.hypot(waypoint.x - c.x, waypoint.y - c.y);
+        if (target) {
+          const dist = Math.hypot(target.x - c.x, target.y - c.y);
           if (dist > stop) {
-            const moved = this.seekStep(c, waypoint.x, waypoint.y, NPC_SPEED * dt);
+            const moved = this.pathStep(c, target.x, target.y, NPC_SPEED * dt, dt);
             c.moving = moved;
             if (moved) c.walkPhase += dt * 9;
-          } else if (waypoint.final && intentKind !== "follow") {
+          } else if (intentKind !== "follow") {
             c.intent = undefined; // arrived
+            this.paths.delete(c.id);
           }
         }
       }
