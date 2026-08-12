@@ -17,8 +17,9 @@ export class OllamaBrain implements DramaBrain {
   }
 
   async respond(turn: BrainTurn): Promise<BrainResult> {
+    const TIMEOUT_MS = 120_000;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 90_000);
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     let res: Response;
     try {
       res = await fetch(`${this.baseUrl.replace(/\/$/, "")}/api/chat`, {
@@ -29,6 +30,11 @@ export class OllamaBrain implements DramaBrain {
           model: this.model,
           stream: false,
           format: "json",
+          // thinking models (qwen3.5 etc.) otherwise spend the whole token
+          // budget reasoning and return empty dialogue; non-thinkers ignore it
+          think: false,
+          // stay resident between turns so only the first line pays load time
+          keep_alive: "30m",
           // generous cap: json-constrained decoding CLOSES the string when it
           // hits the limit, so a tight cap shows up as cut-off dialogue
           options: { temperature: 0.8, num_predict: 900 },
@@ -39,6 +45,11 @@ export class OllamaBrain implements DramaBrain {
         }),
       });
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        throw new BrainError(
+          `${this.model} took longer than ${TIMEOUT_MS / 1000}s — it may be too heavy for live play on this machine.`,
+        );
+      }
       throw new BrainError(
         `Could not reach Ollama at ${this.baseUrl} — is it running? ` +
           `(If it is, check OLLAMA_ORIGINS.) ${err instanceof Error ? err.message : ""}`,
