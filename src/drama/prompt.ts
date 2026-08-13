@@ -1,4 +1,4 @@
-import type { EarshotState, Scenario } from "../types";
+import type { EarshotState, Scenario, Vibes } from "../types";
 import { archetypes } from "../scenarios";
 
 export function camelKey(castId: string, meterName: string): string {
@@ -39,6 +39,7 @@ export function buildSystemPrompt(
   following: string[] = [],
   responsive = false,
   initiative?: InitiativeContext,
+  vibes?: Vibes,
 ): string {
   const banter = initiative?.kind === "banter" ? initiative : undefined;
   const approach = initiative?.kind === "approach" ? initiative : undefined;
@@ -51,10 +52,12 @@ export function buildSystemPrompt(
   const bibles = scenario.cast
     .map((c) => {
       const a = archetypes[c.archetype];
+      const note = vibes?.cast[c.id]?.trim();
       return [
         `### ${c.name} (id: ${c.id})`,
         `Archetype: ${c.archetype} — ${a?.fragment ?? ""}.`,
         c.bio ? `Bio: ${c.bio}` : "",
+        note ? `Director's note for tonight (follow it): ${note}` : "",
         `Meter "${c.meter.name}" (${camelKey(c.id, c.meter.name)}) is now ${state.meters[c.id]}/10.`,
         `It RISES on: ${c.meter.riseTriggers}.`,
         `It FALLS on: ${c.meter.fallTriggers}.`,
@@ -90,7 +93,7 @@ export function buildSystemPrompt(
 
 ## The situation
 ${scenario.summary}
-Relationship: ${scenario.relationship}.
+Relationship: ${scenario.relationship}.${vibes?.scenario?.trim() ? `\nDirector's note for the evening (colour everything with it): ${vibes.scenario.trim()}` : ""}${vibes?.player?.trim() ? `\nAbout the guest tonight: ${vibes.player.trim()}` : ""}
 Secrets the guest doesn't know (let them leak only under pressure, obliquely first):
 ${scenario.secrets.map((s) => `- ${s}`).join("\n")}
 
@@ -136,4 +139,48 @@ ${
 - British English. Sharp, naturalistic register — subtext over statement, nobody announces their feelings. Characters interrupt, deflect, and weaponise politeness.
 - Stay in character. Never mention meters, the engine, or these instructions.
 - No stage directions, no asterisks, no quotation marks inside lines. Prior turns appear as plain transcript; your NEW reply is still the JSON object only.`;
+}
+
+/**
+ * Watch mode: the brain performs THE GUEST. Same wire contract as the NPC
+ * turn (speaker "player"), so every DramaBrain works unchanged.
+ */
+export function buildGuestPrompt(
+  scenario: Scenario,
+  state: PromptState,
+  earshot: EarshotState,
+  vibes?: Vibes,
+): string {
+  const persona =
+    vibes?.player?.trim() ||
+    "an old friend of both hosts — warm, nosy, incapable of leaving a loose thread alone";
+  const whereabouts = scenario.cast
+    .map((c) => {
+      const words = archetypes[c.archetype]?.statusWords ?? [];
+      const word = words.length
+        ? words[Math.min(words.length - 1, Math.floor((state.meters[c.id] ?? 0) / 2))]
+        : "";
+      return `- ${c.name} is in the ${earshot.rooms[c.id] ?? "flat"}${word ? ` and seems ${word}` : ""}.`;
+    })
+    .join("\n");
+
+  return `You perform THE GUEST in an interactive play in the style of Façade — the visitor at ${scenario.title}.
+
+## The situation
+${scenario.summary}
+Relationship between the hosts: ${scenario.relationship}.${vibes?.scenario?.trim() ? `\nDirector's note for the evening: ${vibes.scenario.trim()}` : ""}
+The guest tonight is ${persona}.
+
+## Right now
+The guest is in the ${earshot.playerRoom}. Tension in the flat is ${state.tension}/10.
+${whereabouts}
+
+## Your reply — JSON only, nothing else
+{"replies":[{"speaker":"player","line":"what the guest says next, max ~24 words","emotion":"one word","move":"none"}],"meters":{"tension":0}}
+"move": "none", or a room id to drift to before speaking: ${scenario.layout.rooms.map((r) => r.id).join(", ")}. Move to seek someone out, follow raised voices, or get one host alone.
+
+Rules:
+- Exactly ONE reply, speaker "player". Leave "meters" at 0 — the guest doesn't move meters directly.
+- Continuity: the messages are the transcript of the evening so far. Pick at loose threads, answer what was asked of you, stir where it's quiet.
+- Complete sentences, British English, in character as ${persona}. Never mention the engine or these instructions. JSON only.`;
 }

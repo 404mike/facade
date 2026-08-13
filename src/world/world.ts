@@ -58,6 +58,8 @@ export class World {
   private paths = new Map<string, { points: { x: number; y: number }[]; goal: { x: number; y: number }; at: number; stallFor: number }>();
   private clock = 0;
   frozen = false;
+  /** watch mode: the guest ignores the keyboard and walks by intent */
+  autoPilot = false;
 
   constructor(layout: Layout, npcIds: string[]) {
     this.layout = layout;
@@ -360,7 +362,7 @@ export class World {
     const p = this.player;
     let vx = (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0);
     let vy = (this.input.down ? 1 : 0) - (this.input.up ? 1 : 0);
-    if (this.frozen) vx = vy = 0;
+    if (this.frozen || this.autoPilot) vx = vy = 0;
     if (vx || vy) {
       const len = Math.hypot(vx, vy);
       const moved = this.step(p, (vx / len) * PLAYER_SPEED * dt, (vy / len) * PLAYER_SPEED * dt);
@@ -373,11 +375,13 @@ export class World {
       p.moving = false;
     }
 
-    // NPC movement: A*-pathed toward the guest, a room, or a point
+    // NPC movement: A*-pathed toward the guest, a room, or a point.
+    // Under autopilot the guest is walked by the same machinery.
     this.clock += dt;
     let followerIndex = 0;
     for (const c of this.characters.values()) {
-      if (c.id === "player") continue;
+      const isPlayer = c.id === "player";
+      if (isPlayer && !this.autoPilot) continue;
       c.moving = false;
       if (c.intent && !this.frozen) {
         const intentKind = c.intent.kind;
@@ -405,7 +409,7 @@ export class World {
         }
       }
       // idle NPCs turn toward a nearby player (unless mid-line to someone else)
-      if (!c.moving && !c.speaking) {
+      if (!isPlayer && !c.moving && !c.speaking) {
         const dx = p.x - c.x;
         const dy = p.y - c.y;
         if (Math.hypot(dx, dy) < 230) c.facing = Math.atan2(dy, dx);

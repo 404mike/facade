@@ -1,7 +1,15 @@
 import "./styles.css";
 import type { AvatarRecipe, DramaEvent, Pose, Reply } from "./types";
 import { archetypes, getScenario, listScenarios } from "./scenarios";
-import { loadConfig, saveConfig, getAnthropicKey, setAnthropicKey, type Config } from "./config";
+import {
+  loadConfig,
+  saveConfig,
+  getAnthropicKey,
+  setAnthropicKey,
+  loadVibes,
+  saveVibes,
+  type Config,
+} from "./config";
 import { World } from "./world/world";
 import { WorldRenderer } from "./world/render";
 import { AmbientLife } from "./world/ambient";
@@ -88,6 +96,7 @@ const drama = new DramaManager(
   perform,
 );
 drama.mode = cfg.mode;
+drama.vibes = loadVibes(scenario.id);
 panel.setBrainLabel(drama.brainLabel);
 panel.setMetersVisible(cfg.showMeters);
 
@@ -105,6 +114,46 @@ drama.bus.on("event", (e) => {
     ambient.engage([...currentHearers]);
   }
 });
+
+/* ── watch mode: the guest is performed by the brain ────────────── */
+let guestBusy = false;
+let nextGuestActAt = performance.now() + rand(6_000, 12_000);
+
+function applyGuestControl(): void {
+  const ai = cfg.guest === "ai";
+  world.autoPilot = ai;
+  if (!ai) world.player.intent = undefined;
+  sayInput.disabled = ai;
+  whisperBtn.disabled = ai;
+  sayInput.placeholder = ai
+    ? "Watch mode — the guest speaks for themselves (⚙ to take back control)"
+    : "Say something… (Enter to send, Esc to move with WASD)";
+  if (ai) nextGuestActAt = performance.now() + rand(4_000, 9_000);
+}
+
+async function guestCycle(): Promise<void> {
+  const act = await drama.guestAct();
+  if (!act || drama.ended || cfg.guest !== "ai") return;
+  if (act.room && world.hasRoom(act.room)) {
+    const target = world.roomTarget(act.room);
+    if (target) {
+      const intent = { kind: "point" as const, x: target.x, y: target.y };
+      world.player.intent = intent;
+      // amble over (or give up after a while), then say the line
+      await new Promise<void>((resolve) => {
+        const t0 = Date.now();
+        const iv = setInterval(() => {
+          if (world.player.intent !== intent || Date.now() - t0 > 10_000) {
+            clearInterval(iv);
+            resolve();
+          }
+        }, 250);
+      });
+    }
+  }
+  if (drama.busy || drama.ended || cfg.guest !== "ai") return;
+  await deliverGuestLine(act.line, false);
+}
 
 function ambientMood() {
   return {
@@ -224,15 +273,20 @@ whisperBtn.onclick = () => {
   panel.setEarshot(computeEarshot(world), whispering);
 };
 
+/** one path for both the keyboard and the AI-driven guest */
+function deliverGuestLine(line: string, whisper: boolean): Promise<void> {
+  panel.addPlayerBubble(line, whisper);
+  // whoever hears you drops their errand and stays with the conversation
+  const earshot = computeEarshot(world);
+  ambient.engage(whisper ? earshot.whisperHearers : earshot.hearers);
+  return drama.submit(line, whisper);
+}
+
 function send(): void {
   const line = sayInput.value.trim();
   if (!line || drama.busy || drama.ended) return;
   sayInput.value = "";
-  panel.addPlayerBubble(line, whispering);
-  // whoever hears you drops their errand and stays with the conversation
-  const earshot = computeEarshot(world);
-  ambient.engage(whispering ? earshot.whisperHearers : earshot.hearers);
-  void drama.submit(line, whispering);
+  void deliverGuestLine(line, whispering);
 }
 sendBtn.onclick = send;
 sayInput.addEventListener("keydown", (e) => {
@@ -249,6 +303,7 @@ window.addEventListener("keydown", (e) => {
 worldEl.addEventListener("pointerdown", () => sayInput.blur());
 
 bindMovement(world, () => document.activeElement === sayInput);
+applyGuestControl();
 
 /* ── settings drawer ────────────────────────────────────────────── */
 const settingsEl = document.getElementById("settings")!;
@@ -268,6 +323,11 @@ function renderSettings(): void {
     <select id="cfg-mode">
       <option value="drama" ${cfg.mode === "drama" ? "selected" : ""}>Authored drama — replies gated by character state</option>
       <option value="responsive" ${cfg.mode === "responsive" ? "selected" : ""}>Responsive — always answer, match the guest's tone</option>
+    </select>
+    <label>The guest</label>
+    <select id="cfg-guest">
+      <option value="human" ${cfg.guest === "human" ? "selected" : ""}>You — keyboard &amp; typing</option>
+      <option value="ai" ${cfg.guest === "ai" ? "selected" : ""}>AI-driven — watch the evening unfold</option>
     </select>
     <label>Anthropic model</label>
     <input type="text" id="cfg-amodel" value="${cfg.anthropicModel}" list="anthropic-models" />
@@ -295,6 +355,19 @@ function renderSettings(): void {
         .map((s) => `<option value="${s.id}" ${s.id === scenario.id ? "selected" : ""}>${s.title}</option>`)
         .join("")}
     </select>
+    <details class="vibes" ${vibesHaveContent(drama.vibes) ? "open" : ""}>
+      <summary>Tonight's vibe — director's notes (LLM brains read these)</summary>
+      <label>The evening</label>
+      <textarea id="vibe-scenario" rows="2" placeholder="e.g. A storm outside keeps flickering the lights; everyone is pretending harder than usual.">${escapeHtml(drama.vibes.scenario ?? "")}</textarea>
+      ${scenario.cast
+        .map(
+          (c) => `<label>${c.name}</label>
+      <textarea id="vibe-${c.id}" rows="2" placeholder="e.g. ${c.name} is spoiling for it tonight.">${escapeHtml(drama.vibes.cast[c.id] ?? "")}</textarea>`,
+        )
+        .join("\n")}
+      <label>The guest</label>
+      <textarea id="vibe-player" rows="2" placeholder="e.g. The guest is here to stir the pot and get someone to finally say it.">${escapeHtml(drama.vibes.player ?? "")}</textarea>
+    </details>
     <div class="check">
       <input type="checkbox" id="cfg-meters" ${cfg.showMeters ? "checked" : ""} />
       <label for="cfg-meters">show meters (drama-feel purists: off)</label>
@@ -348,9 +421,12 @@ function renderSettings(): void {
   settingsEl.querySelector<HTMLButtonElement>("#cfg-apply")!.onclick = () => {
     cfg.brain = settingsEl.querySelector<HTMLSelectElement>("#cfg-brain")!.value as Config["brain"];
     cfg.mode = settingsEl.querySelector<HTMLSelectElement>("#cfg-mode")!.value as Config["mode"];
+    cfg.guest = settingsEl.querySelector<HTMLSelectElement>("#cfg-guest")!.value as Config["guest"];
     cfg.anthropicModel = settingsEl.querySelector<HTMLInputElement>("#cfg-amodel")!.value.trim();
     cfg.ollamaUrl = settingsEl.querySelector<HTMLInputElement>("#cfg-ourl")!.value.trim();
-    cfg.ollamaModel = settingsEl.querySelector<HTMLSelectElement>("#cfg-omodel")!.value.trim();
+    // an empty select (list still loading / unreachable) must not wipe the model
+    cfg.ollamaModel =
+      settingsEl.querySelector<HTMLSelectElement>("#cfg-omodel")!.value.trim() || cfg.ollamaModel;
     cfg.showMeters = settingsEl.querySelector<HTMLInputElement>("#cfg-meters")!.checked;
     const newKey = settingsEl.querySelector<HTMLInputElement>("#cfg-akey")!.value.trim();
     if (newKey) setAnthropicKey(newKey);
@@ -362,8 +438,23 @@ function renderSettings(): void {
       location.reload();
       return;
     }
+    const vibes = {
+      scenario: settingsEl.querySelector<HTMLTextAreaElement>("#vibe-scenario")!.value.trim() || undefined,
+      player: settingsEl.querySelector<HTMLTextAreaElement>("#vibe-player")!.value.trim() || undefined,
+      cast: Object.fromEntries(
+        scenario.cast
+          .map((c) => [
+            c.id,
+            settingsEl.querySelector<HTMLTextAreaElement>(`#vibe-${c.id}`)?.value.trim() ?? "",
+          ])
+          .filter(([, v]) => v),
+      ),
+    };
+    saveVibes(scenario.id, vibes);
+    drama.vibes = vibes;
     drama.setBrain(makeBrain(cfg));
     drama.mode = cfg.mode;
+    applyGuestControl();
     panel.setBrainLabel(drama.brainLabel);
     panel.setMetersVisible(cfg.showMeters);
     settingsEl.classList.add("hidden");
@@ -397,11 +488,24 @@ function frame(now: number): void {
     const earshot = computeEarshot(world);
     currentHearers = new Set(earshot.hearers);
     panel.setEarshot(earshot, whispering);
-    if (now > nextInitiativeAt && !drama.busy && !drama.ended) {
+    if (now > nextInitiativeAt && !drama.busy && !drama.ended && !guestBusy) {
       nextInitiativeAt = now + 600_000; // re-armed by the busy:false handler
       void drama.initiative().then((fired) => {
         // blocked (brain hiccup, unreachable guest): try again shortly
         if (!fired) nextInitiativeAt = performance.now() + rand(6_000, 12_000);
+      });
+    }
+    if (
+      cfg.guest === "ai" &&
+      now > nextGuestActAt &&
+      !drama.busy &&
+      !drama.ended &&
+      !guestBusy
+    ) {
+      guestBusy = true;
+      void guestCycle().finally(() => {
+        guestBusy = false;
+        nextGuestActAt = performance.now() + rand(16_000, 30_000);
       });
     }
   }
@@ -410,3 +514,11 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 drama.start();
+
+function vibesHaveContent(v: { scenario?: string; player?: string; cast: Record<string, string> }): boolean {
+  return !!(v.scenario || v.player || Object.values(v.cast).some(Boolean));
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}

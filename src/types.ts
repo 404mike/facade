@@ -139,6 +139,16 @@ export type Pose =
   | "handsOnHips"
   | "seated";
 
+/** user-authored director's notes, layered over a scenario at play time */
+export interface Vibes {
+  /** the evening as a whole */
+  scenario?: string;
+  /** the guest's personality (drives watch mode too) */
+  player?: string;
+  /** per cast id */
+  cast: Record<string, string>;
+}
+
 /* ── Runtime events between the three modules ─────────────────────── */
 
 export interface Reply {

@@ -34,6 +34,14 @@ npm run dev
   *authored drama* (replies gated by character state — the default) or
   *responsive* (everyone in earshot always answers and mirrors your tone,
   positive or negative).
+- **Tonight's vibe** (in ⚙, per scenario): free-text director's notes for
+  the evening, each host, and the guest — e.g. *"Trip answers everything
+  with a question tonight"* — injected into every LLM prompt and saved in
+  localStorage. The offline scripted brain can't read them.
+- **Watch mode** (⚙ → The guest → *AI-driven*): the guest is performed by
+  the same brain — it drifts between rooms, stirs the pot, and answers
+  what it's asked, while the hosts banter and take their own initiative.
+  The evening plays itself; take control back any time.
 
 ## Brains
 

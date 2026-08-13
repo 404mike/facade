@@ -1,9 +1,9 @@
-import type { Beat, BrainResult, CastMember, DramaEvent, EarshotState, Reply, Scenario } from "../types";
+import type { Beat, BrainResult, CastMember, DramaEvent, EarshotState, Reply, Scenario, Vibes } from "../types";
 import { Bus } from "../bus";
 import { archetypes, meterPolarity } from "../scenarios";
 import { evaluateBeat } from "./beats";
 import { BrainError, type BrainTurn, type DramaBrain } from "./brain";
-import { buildSystemPrompt, camelKey, turnMeterKeys } from "./prompt";
+import { buildGuestPrompt, buildSystemPrompt, camelKey, turnMeterKeys } from "./prompt";
 import { valenceOf } from "./valence";
 import { meterPolarity as polarityOf } from "../scenarios";
 
@@ -41,6 +41,8 @@ export class DramaManager {
   busy = false;
   /** "drama" = authored gating; "responsive" = always answer, match the guest's tone */
   mode: "drama" | "responsive" = "drama";
+  /** user-authored director's notes, injected into every prompt */
+  vibes: Vibes = { cast: {} };
 
   private history: { role: "user" | "assistant"; content: string }[] = [];
   private fired = new Set<string>();
@@ -110,6 +112,8 @@ export class DramaManager {
       whisper,
       [...this.following],
       responsive,
+      undefined,
+      this.vibes,
     );
     const userContent = `${this.scenario.player.name} (in the ${earshot.playerRoom}${whisper ? ", whispering" : ""}): "${line}"`;
     const turn: BrainTurn = {
@@ -273,6 +277,7 @@ export class DramaManager {
       [...this.following],
       false,
       { kind: "banter", participants, room },
+      this.vibes,
     );
     const marker = `(A lull. ${a.name} and ${b.name} are together in the ${room}; the guest is in the ${earshot.playerRoom} and ${bothHeard ? "can overhear them" : "cannot hear them"}. They talk to each other.)`;
     const turn: BrainTurn = {
@@ -320,6 +325,7 @@ export class DramaManager {
       [...this.following],
       false,
       { kind: "approach", actor: actor.id },
+      this.vibes,
     );
     const marker = `(A lull. ${actor.name} ${walked ? "crosses the flat to the guest" : "turns to the guest"} and takes the initiative.)`;
     const turn: BrainTurn = {
@@ -341,6 +347,57 @@ export class DramaManager {
       this.following.delete(actor.id);
     }
     return fired;
+  }
+
+  /**
+   * Watch mode: ask the brain for THE GUEST's next action — a line, and
+   * optionally a room to drift to first. The caller walks the guest and
+   * then feeds the line through submit(), so the normal pipeline (earshot,
+   * replies, meters, beats) runs unchanged.
+   */
+  async guestAct(): Promise<{ line: string; room?: string } | undefined> {
+    if (this.busy || this.ended) return undefined;
+    const earshot = this.getEarshot();
+    const system = buildGuestPrompt(
+      this.scenario,
+      { meters: this.meters, tension: this.tension },
+      earshot,
+      this.vibes,
+    );
+    const turn: BrainTurn = {
+      system,
+      messages: [
+        ...this.history,
+        {
+          role: "user",
+          content:
+            "(The evening continues. As the guest: your next line, and optionally a room to drift to first.)",
+        },
+      ],
+      meterKeys: turnMeterKeys(this.scenario, []),
+      speakers: ["player"],
+      rooms: this.scenario.layout.rooms.map((r) => ({ id: r.id, name: r.name })),
+      following: [],
+      responsive: false,
+      initiative: "guest",
+    };
+
+    this.busy = true;
+    this.emit({ kind: "busy", busy: true });
+    let result: BrainResult;
+    try {
+      result = await this.brain.respond(turn);
+    } catch (err) {
+      console.warn("guest brain failure:", err);
+      return undefined;
+    } finally {
+      this.busy = false;
+      this.emit({ kind: "busy", busy: false });
+    }
+    const r = result.replies.find((x) => x.speaker === "player");
+    if (!r) return undefined;
+    const room = r.move && r.move !== "guest" && r.move !== "stay" ? r.move : undefined;
+    return { line: r.line, room };
   }
 
   private async runInitiativeTurn(

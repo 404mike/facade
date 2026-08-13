@@ -1,7 +1,10 @@
 /** Brain + UI configuration persisted to localStorage. */
 
+import type { Vibes } from "./types";
+
 export type BrainKind = "anthropic" | "ollama" | "scripted";
 export type NpcMode = "drama" | "responsive";
+export type GuestControl = "human" | "ai";
 
 export interface Config {
   brain: BrainKind;
@@ -12,6 +15,8 @@ export interface Config {
   scenario: string;
   /** drama = authored gating; responsive = always answer, match the guest's tone */
   mode: NpcMode;
+  /** human = keyboard + typing; ai = the guest is performed, watch the evening */
+  guest: GuestControl;
 }
 
 const KEY = "facade.config";
@@ -25,6 +30,7 @@ export const DEFAULTS: Config = {
   showMeters: true,
   scenario: "the-original-flat",
   mode: "drama",
+  guest: "human",
 };
 
 export function loadConfig(): Config {
@@ -49,4 +55,20 @@ export function getAnthropicKey(): string {
 export function setAnthropicKey(key: string): void {
   if (key) localStorage.setItem(API_KEY, key);
   else localStorage.removeItem(API_KEY);
+}
+
+/** director's notes are per scenario */
+export function loadVibes(scenarioId: string): Vibes {
+  try {
+    const raw = localStorage.getItem(`facade.vibes.${scenarioId}`);
+    if (!raw) return { cast: {} };
+    const v = JSON.parse(raw) as Partial<Vibes>;
+    return { scenario: v.scenario, player: v.player, cast: v.cast ?? {} };
+  } catch {
+    return { cast: {} };
+  }
+}
+
+export function saveVibes(scenarioId: string, vibes: Vibes): void {
+  localStorage.setItem(`facade.vibes.${scenarioId}`, JSON.stringify(vibes));
 }

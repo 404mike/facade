@@ -355,3 +355,30 @@ body.whispering #whisper-toggle { background: #4a4238; border-style: dashed; fon
 #settings button.ghost { background: #ece4d2; color: #2b251e; }
 #settings .check { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 #settings .check label { margin: 0; font-weight: 400; }
+#settings textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+  border: 1.5px solid #4a4238;
+  border-radius: 6px;
+  background: #fffdf4;
+  resize: vertical;
+}
+#settings details.vibes {
+  margin-top: 10px;
+  border: 1.5px dashed #4a4238;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #f0ead9;
+}
+#settings details.vibes summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 13px;
+}
+#say:disabled {
+  background: #e3dcc9;
+  font-style: italic;
+  color: #6d6156;
+}

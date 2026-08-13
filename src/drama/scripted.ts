@@ -135,6 +135,16 @@ const APPROACH_LINES: Record<string, string[]> = {
   ],
 };
 
+/** watch mode: the offline guest is a professional pot-stirrer */
+const GUEST_LINES = [
+  "So how long has that been going on, then?",
+  "Be honest, both of you — is tonight a celebration or a ceasefire?",
+  "I heard there's a toast coming. Should I be sitting down for it?",
+  "Someone's gone very quiet. What am I missing?",
+  "Come on then — tell me the story neither of you ever tells.",
+  "Lovely glassware. Which of you chose it, and who lost that argument?",
+];
+
 const COMING_LINES: Record<MeterKind, string> = {
   hostile: "Fine — after you. I give the tours here, though.",
   warm: "…All right. Go on then, lead the way.",
@@ -188,6 +198,23 @@ export class ScriptedBrain implements DramaBrain {
     // which must not trigger keyword/room matching
     const line = /"([\s\S]*)"\s*$/.exec(annotated)?.[1] ?? annotated;
     const audible = this.cast.filter((c) => turn.speakers.includes(c.id));
+
+    if (turn.initiative === "guest") {
+      const line = GUEST_LINES[this.counter++ % GUEST_LINES.length];
+      // head for wherever the prompt last placed one of the cast, so the
+      // offline guest talks to people rather than to empty rooms
+      let room: string | undefined;
+      if (this.counter % 2 === 0) {
+        const seen = /- \w+ is in the ([A-Za-z' ]+?)(?: and|\.)/.exec(turn.system);
+        room = seen
+          ? this.rooms.find((r) => r.name.toLowerCase() === seen[1].trim().toLowerCase())?.id
+          : undefined;
+      }
+      return {
+        replies: [{ speaker: "player", line, emotion: "curious", ...(room ? { move: room } : {}) }],
+        meters: {},
+      };
+    }
 
     if (turn.initiative === "approach") {
       const actor =
