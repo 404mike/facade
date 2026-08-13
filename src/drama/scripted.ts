@@ -1,6 +1,7 @@
 import type { BrainResult, Scenario } from "../types";
 import type { BrainTurn, DramaBrain } from "./brain";
 import { camelKey } from "./prompt";
+import { meterPolarity } from "../scenarios";
 import { PROVOKE, WARM, FLATTER, SORE, valenceOf } from "./valence";
 
 /**
@@ -167,9 +168,7 @@ export class ScriptedBrain implements DramaBrain {
   constructor(scenario: Scenario) {
     this.rooms = scenario.layout.rooms.map((r) => ({ id: r.id, name: r.name }));
     this.cast = scenario.cast.map((c) => {
-      const kind: MeterKind = ["aggression", "fraying", "temper"].includes(c.meter.name)
-        ? "hostile"
-        : "warm";
+      const kind: MeterKind = meterPolarity(c.meter.name);
       const lineSet =
         kind === "hostile"
           ? HOSTILE_LINES[c.archetype] ?? HOSTILE_LINES.controlling

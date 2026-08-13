@@ -60,6 +60,47 @@ export function setAnthropicKey(key: string): void {
   else localStorage.removeItem(API_KEY);
 }
 
+/* ── new-game setup: who's coming tonight ─────────────────────────── */
+
+export interface GameSetup {
+  /** roster ids in seating order (hostA…), 1–4 of them */
+  castIds: string[];
+  guestName: string;
+}
+
+const SETUP_KEY = "facade.setup";
+const NEW_GAME_KEY = "facade.newGame";
+
+export function loadSetup(): GameSetup | undefined {
+  try {
+    const raw = localStorage.getItem(SETUP_KEY);
+    if (!raw) return undefined;
+    const s = JSON.parse(raw) as Partial<GameSetup>;
+    if (!Array.isArray(s.castIds) || !s.castIds.length) return undefined;
+    return { castIds: s.castIds.filter((x): x is string => typeof x === "string"), guestName: s.guestName ?? "" };
+  } catch {
+    return undefined;
+  }
+}
+
+export function saveSetup(setup: GameSetup): void {
+  localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
+}
+
+/** flag a fresh evening: the next load shows the setup screen instead of booting */
+export function requestNewGame(): void {
+  localStorage.setItem(NEW_GAME_KEY, "1");
+}
+
+export function clearNewGameFlag(): void {
+  localStorage.removeItem(NEW_GAME_KEY);
+}
+
+/** setup shows when asked for — or on a genuinely first visit */
+export function needsNewGame(): boolean {
+  return localStorage.getItem(NEW_GAME_KEY) === "1" || localStorage.getItem(KEY) === null;
+}
+
 /** director's notes are per scenario */
 export function loadVibes(scenarioId: string): Vibes {
   try {

@@ -236,15 +236,29 @@ export class DramaManager {
    */
   async initiative(): Promise<boolean> {
     if (this.busy || this.ended) return false;
-    const [a, b] = this.scenario.cast;
-    if (!a) return false;
+    const cast = this.scenario.cast;
+    if (!cast.length) return false;
     const earshot = this.getEarshot();
-    const together = !!b && earshot.rooms[a.id] === earshot.rooms[b.id];
 
-    // alternate so the guest keeps getting drawn in; banter needs the couple together
-    if (together && this.lastInitiative === "approach") {
+    // banter wants two NPCs sharing a room — with a bigger cast, the pair
+    // whose meters run hottest has the most to say to each other
+    let pair: [CastMember, CastMember] | undefined;
+    let best = -Infinity;
+    for (let i = 0; i < cast.length; i++) {
+      for (let j = i + 1; j < cast.length; j++) {
+        if (earshot.rooms[cast[i].id] !== earshot.rooms[cast[j].id]) continue;
+        const heat = this.meters[cast[i].id] + this.meters[cast[j].id] + Math.random() * 2;
+        if (heat > best) {
+          best = heat;
+          pair = [cast[i], cast[j]];
+        }
+      }
+    }
+
+    // alternate so the guest keeps getting drawn in
+    if (pair && this.lastInitiative === "approach") {
       this.lastInitiative = "banter";
-      return this.banterTurn(a.id, b!.id, earshot);
+      return this.banterTurn(pair[0].id, pair[1].id, earshot);
     }
     this.lastInitiative = "approach";
     return this.approachTurn(this.pickApproacher());

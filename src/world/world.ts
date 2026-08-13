@@ -7,7 +7,8 @@ const DOOR_REACH = 16;
 const PLAYER_SPEED = 170; // px/s
 const NPC_SPEED = 95;
 
-const BLOCKING: ReadonlySet<string> = new Set([
+/** furniture kinds a token cannot stand on — shared with spawn placement */
+export const BLOCKING: ReadonlySet<string> = new Set([
   "sofa",
   "table",
   "counter",

@@ -184,8 +184,12 @@ export class AmbientLife {
   private pickTarget(id: string, mood: MoodView): { x: number; y: number } | undefined {
     const c = this.world.characters.get(id)!;
     const player = this.world.player;
-    const partnerId = this.npcIds.find((o) => o !== id);
-    const partner = partnerId ? this.world.characters.get(partnerId) : undefined;
+    // with a bigger cast, "the partner" is whoever's nearest right now
+    const partner = this.npcIds
+      .filter((o) => o !== id)
+      .map((o) => this.world.characters.get(o))
+      .filter((o): o is NonNullable<typeof o> => !!o)
+      .sort((p, q) => Math.hypot(p.x - c.x, p.y - c.y) - Math.hypot(q.x - c.x, q.y - c.y))[0];
     const value = mood.values[id] ?? 0;
     const polarity = mood.polarity[id] ?? "warm";
     const myRooms = this.world.roomsAt(c.x, c.y);

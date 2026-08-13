@@ -1,0 +1,136 @@
+[
+  {
+    "id": "trip",
+    "name": "Trip",
+    "tagline": "hosts like it's a review",
+    "archetype": "controlling",
+    "avatar": { "style": "openPeeps", "head": "short5", "facialHair": "goatee1", "skin": "edb98a", "clothing": "2c3e66", "hair": "short", "hairColor": "#2f2418" },
+    "meter": {
+      "name": "aggression",
+      "start": 1,
+      "riseTriggers": "status attacks, the guest siding with Grace, jokes about his taste or career, interruptions to his hosting",
+      "fallTriggers": "flattery about his career or the flat, being treated as the room's authority"
+    },
+    "bio": "Advertising executive. Chose every fitting in the flat himself and gives the tour unprompted. Has a toast planned for later and keeps patting the pocket it's in.",
+    "secret": "Trip rehearsed the toast in the mirror",
+    "beats": [
+      { "id": "broken-glass", "when": "trip.aggression >= 10", "type": "ending", "title": "The Broken Glass", "sfx": "CRASH!", "caption": "A wine glass meets the wall. Nobody moves. The party is over." },
+      { "id": "trip-advances", "when": "trip.aggression >= 7", "type": "behaviour", "actor": "trip", "effect": "approach-player", "caption": "Trip sets his glass down a little too carefully and crosses the room." }
+    ]
+  },
+  {
+    "id": "grace",
+    "name": "Grace",
+    "tagline": "gives nothing away for free",
+    "archetype": "guarded",
+    "avatar": { "style": "openPeeps", "head": "long", "skin": "e5a07e", "clothing": "7e3b4c", "hair": "long", "hairColor": "#26170f" },
+    "meter": {
+      "name": "openness",
+      "start": 1,
+      "riseTriggers": "genuine questions about her (not the flat), sympathy offered out of Trip's earshot, anyone naming the tension in the room",
+      "fallTriggers": "being spoken for, praise for the flat, the guest performing for Trip"
+    },
+    "bio": "Gave up painting for 'interiors'. Refers to the flat as 'Trip's project'. Keeps drifting toward the kitchen where the good knives and the quiet are.",
+    "secret": "Grace never wanted the flat",
+    "beats": [
+      { "id": "confession", "when": "grace.openness >= 10 && !earshot(trip)", "type": "ending", "title": "The Confession", "caption": "Quietly, so it can never be unsaid: Grace tells the truth about the flat, the toast, all of it." },
+      { "id": "grace-thaws", "when": "grace.openness >= 5", "type": "caption", "caption": "Grace's shoulders drop half an inch. She almost laughs." }
+    ]
+  },
+  {
+    "id": "tony",
+    "name": "Tony",
+    "tagline": "one secret from combustion",
+    "archetype": "free-spirit",
+    "avatar": { "style": "openPeeps", "head": "dreads1", "facialHair": "full", "skin": "a26d3d", "clothing": "c77b2c", "hair": "bun", "hairColor": "#141210" },
+    "meter": {
+      "name": "candour",
+      "start": 2,
+      "riseTriggers": "encouragement, shared memories, being asked what he actually wants, wine, Mel being out of the room",
+      "fallTriggers": "being managed, guilt-trips, plans presented as decisions"
+    },
+    "bio": "Session guitarist, occasionally paid. Has been carrying one secret all week and it keeps almost falling out of his mouth when he laughs.",
+    "secret": "Tony has already paid the deposit on a flat by the sea, alone",
+    "beats": [
+      { "id": "the-admission", "when": "tony.candour >= 10 && !earshot(mel)", "type": "ending", "title": "The Admission", "caption": "Tony says it out loud at last — the deposit, the sea, the leaving — and the room goes very quiet." },
+      { "id": "tony-follows", "when": "tony.candour >= 7", "type": "behaviour", "actor": "tony", "effect": "approach-player", "caption": "Tony tops up your glass and doesn't step back." }
+    ]
+  },
+  {
+    "id": "mel",
+    "name": "Mel",
+    "tagline": "organised to the last napkin",
+    "archetype": "brittle",
+    "avatar": { "style": "openPeeps", "head": "bun", "skin": "ffdbb4", "clothing": "7e3b4c", "hair": "bun", "hairColor": "#4c2a14" },
+    "meter": {
+      "name": "fraying",
+      "start": 1,
+      "riseTriggers": "jokes about the move, nostalgia sprung on her, plans questioned, anyone ganging up with the guest, the word 'after'",
+      "fallTriggers": "compliments about tonight, practical talk, being backed up in front of the others"
+    },
+    "bio": "Project manager; made a spreadsheet for the move called FRESH_STARTS_v4.xlsx. Organised tonight down to the napkins. Laughs one notch too loud at the jokes.",
+    "secret": "Mel re-reads the old band group chat every night before sleep",
+    "beats": [
+      { "id": "the-shattering", "when": "mel.fraying >= 10", "type": "ending", "title": "The Shattering", "sfx": "SMASH!", "caption": "The good bowl — the one from Crete — hits the floor, and ten years land with it." },
+      { "id": "mel-retreats", "when": "mel.fraying >= 7", "type": "behaviour", "actor": "mel", "effect": "retreat-to-point", "room": "melroom", "caption": "Mel remembers something that needs folding in her room." }
+    ]
+  },
+  {
+    "id": "saskia",
+    "name": "Saskia",
+    "tagline": "arrives mid-story, leaves mid-scandal",
+    "archetype": "reckless",
+    "avatar": { "style": "openPeeps", "head": "long", "skin": "8d5524", "clothing": "b3402e", "hair": "long", "hairColor": "#0f0c0a" },
+    "meter": {
+      "name": "indiscretion",
+      "start": 2,
+      "riseTriggers": "gossip rewarded with laughter, secrets hinted at in her hearing, being handed a drink and an audience",
+      "fallTriggers": "being shushed, the subject being changed, people pairing off without her"
+    },
+    "bio": "Everyone's oldest friend, nobody's confidante by choice. Arrives mid-story and assumes you know the first half. Collects other people's secrets the way some people collect coasters.",
+    "secret": "Saskia has told each person here a different half of the same secret",
+    "beats": [
+      { "id": "the-spillage", "when": "saskia.indiscretion >= 10", "type": "ending", "title": "The Spillage", "sfx": "OOPS.", "caption": "Saskia says the one thing she was keeping for a special occasion. It lands in the middle of the room and everyone hears their own name in it." },
+      { "id": "saskia-holds-court", "when": "saskia.indiscretion >= 7", "type": "behaviour", "actor": "saskia", "effect": "approach-player", "caption": "Saskia refills your glass without asking. You appear to be her audience now." },
+      { "id": "saskia-warms-up", "when": "saskia.indiscretion >= 5", "type": "caption", "caption": "Saskia's stories are getting one name too specific." }
+    ]
+  },
+  {
+    "id": "dominic",
+    "name": "Dominic",
+    "tagline": "nobody remembers inviting him",
+    "archetype": "controlling",
+    "avatar": { "style": "openPeeps", "head": "short3", "skin": "ffdbb4", "clothing": "23303a", "hair": "short", "hairColor": "#3a2e24" },
+    "meter": {
+      "name": "contempt",
+      "start": 1,
+      "riseTriggers": "being talked over, in-jokes he is outside of, praise of anyone else's taste or career, being handed the cheap glass",
+      "fallTriggers": "being consulted, his projects asked about, titles used, the good bottle opened for him"
+    },
+    "bio": "A colleague, technically. Arrived exactly on time with wine one price bracket too pointed. Compliments the flat in the past tense.",
+    "secret": "Dominic has already been given the job someone in this room thinks is still open",
+    "beats": [
+      { "id": "the-career-move", "when": "dominic.contempt >= 10", "type": "ending", "title": "The Career Move", "sfx": "CLINK.", "caption": "Dominic stands, buttons his jacket, and dismantles the evening in two sentences. He was never really here for the party." },
+      { "id": "dominic-circles", "when": "dominic.contempt >= 7", "type": "behaviour", "actor": "dominic", "effect": "approach-player", "caption": "Dominic has decided you are the only other adult in the room. He brings his glass over." }
+    ]
+  },
+  {
+    "id": "priya",
+    "name": "Priya",
+    "tagline": "moved away; never quite left",
+    "archetype": "guarded",
+    "avatar": { "style": "openPeeps", "head": "bun", "skin": "a26d3d", "clothing": "2e5339", "hair": "bun", "hairColor": "#151013" },
+    "meter": {
+      "name": "wistfulness",
+      "start": 1,
+      "riseTriggers": "old stories told kindly, being asked what she misses, the music from the old days, standing in doorways",
+      "fallTriggers": "being introduced as 'the one who left', jokes about her new city, anyone saying 'you can always visit'"
+    },
+    "bio": "Moved away two years ago and calls it 'the right call' with the flatness of a rehearsed line. Knows where everything in this flat used to be kept.",
+    "secret": "Priya still has the keys to her old room in her coat pocket; she never gave them back",
+    "beats": [
+      { "id": "the-keys", "when": "priya.wistfulness >= 10", "type": "ending", "title": "The Keys", "caption": "Priya puts something small and metal on the table and slides it across. Two years of 'the right call' go with it." },
+      { "id": "priya-lingers", "when": "priya.wistfulness >= 5", "type": "caption", "caption": "Priya keeps touching her coat pocket." }
+    ]
+  }
+]
