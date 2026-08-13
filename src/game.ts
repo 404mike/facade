@@ -10,6 +10,7 @@ import {
   listScenarios,
 } from "./scenarios";
 import { validateBeatExpression, type BeatVocabulary } from "./drama/beats";
+import { initHelp } from "./help";
 import {
   loadConfig,
   saveConfig,
@@ -359,11 +360,12 @@ window.addEventListener("keydown", (e) => {
 });
 worldEl.addEventListener("pointerdown", () => sayInput.blur());
 
-/** While the settings drawer is open the keyboard belongs to the editor
- *  (WASD must type into prompts, not walk); otherwise only a focused
+/** While the settings drawer or help overlay is open the keyboard belongs
+ *  to it (WASD must type into prompts, not walk); otherwise only a focused
  *  field — the say box — captures it. */
 function isTyping(): boolean {
   if (!settingsEl.classList.contains("hidden")) return true;
+  if (help.isOpen()) return true;
   const el = document.activeElement;
   return (
     el instanceof HTMLInputElement ||
@@ -374,6 +376,15 @@ function isTyping(): boolean {
 }
 bindMovement(world, isTyping);
 applyGuestControl();
+
+/* ── how to play / how to "win" ─────────────────────────────────── */
+const help = initHelp(scenario);
+(document.getElementById("help-btn") as HTMLButtonElement).onclick = help.open;
+// first evening ever: open the field guide once, uninvited
+if (!localStorage.getItem("facade.helpSeen")) {
+  localStorage.setItem("facade.helpSeen", "1");
+  help.open();
+}
 
 // every room must be walkable-to; a broken flat is a bug, not a vibe
 const layoutIssues = world.layoutProblems();

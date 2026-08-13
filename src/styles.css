@@ -530,3 +530,59 @@ body.whispering #whisper-toggle { background: #4a4238; border-style: dashed; fon
 .setup-card button:disabled { opacity: 0.5; cursor: default; }
 .setup-card .check { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
 .setup-card .check label { margin: 0; font-weight: 400; }
+
+/* ── help overlay: how to play, how to "win" ────────────────────── */
+#help {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(24, 20, 15, 0.72);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  overflow-y: auto;
+  padding: 26px 16px;
+}
+#help-btn { background: #6d6156; min-width: 44px; }
+.help-card {
+  width: min(860px, 96vw);
+  background: #f4efe4;
+  border: 2px solid #4a4238;
+  border-radius: 12px;
+  box-shadow: 8px 8px 0 rgba(0, 0, 0, 0.45);
+  padding: 20px 26px 22px;
+  font-size: 14px;
+}
+.help-card h1 { margin: 0; font-size: 24px; }
+.help-card h2 { margin: 0 0 6px; font-size: 15.5px; }
+.help-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 20px;
+  margin-top: 12px;
+}
+.help-cols p { margin: 0 0 10px; line-height: 1.5; }
+.help-list { margin: 0; padding-left: 18px; }
+.help-list li { margin-bottom: 7px; line-height: 1.45; }
+.help-notes {
+  margin-top: 14px;
+  border: 1.5px dashed #4a4238;
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: #f0ead9;
+}
+.help-notes summary { cursor: pointer; font-weight: 700; font-size: 13px; }
+.help-note { margin: 10px 0 0; }
+.help-name { font-weight: 700; margin-right: 8px; }
+.help-note-line { font-size: 12.5px; font-style: italic; color: #574c40; margin-top: 2px; }
+.help-card .setup-actions { margin-top: 16px; }
+.help-card button {
+  font: inherit;
+  font-size: 14.5px;
+  padding: 9px 18px;
+  border: 2px solid #4a4238;
+  border-radius: 9px;
+  background: #c77b2c;
+  color: #f4efe4;
+  cursor: pointer;
+}
