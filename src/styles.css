@@ -325,6 +325,11 @@ body.whispering #whisper-toggle { background: #4a4238; border-style: dashed; fon
   padding: 14px;
   z-index: 20;
   font-size: 14px;
+  /* taller than the window (vibes + beat editor): scroll inside, never clip */
+  box-sizing: border-box;
+  max-height: calc(100vh - 84px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 #settings h3 { margin: 0 0 10px; font-size: 16px; }
 #settings label { display: block; margin: 8px 0 2px; font-weight: 700; font-size: 12.5px; }
@@ -341,7 +346,18 @@ body.whispering #whisper-toggle { background: #4a4238; border-style: dashed; fon
 #settings .row > * { flex: 1; }
 #settings .row button { flex: 0 0 auto; }
 #settings .note { font-size: 11.5px; font-style: italic; color: #6d6156; margin-top: 2px; }
-#settings .actions { display: flex; gap: 8px; margin-top: 14px; justify-content: flex-end; }
+#settings .actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+  justify-content: flex-end;
+  /* stay reachable while the drawer scrolls */
+  position: sticky;
+  bottom: 0;
+  background: #f4efe4;
+  padding: 8px 0 14px;
+  margin-bottom: -14px;
+}
 #settings button {
   font: inherit;
   font-size: 13.5px;

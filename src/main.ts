@@ -522,6 +522,9 @@ function renderSettings(): void {
     if (beatsInvalid) {
       settingsEl.querySelector("#beats-error")!.classList.remove("hidden");
       settingsEl.querySelector<HTMLDetailsElement>("details.vibes")!.open = true;
+      settingsEl
+        .querySelector<HTMLInputElement>("input.beat-when.invalid")
+        ?.scrollIntoView({ block: "center", behavior: "smooth" });
       return;
     }
 
