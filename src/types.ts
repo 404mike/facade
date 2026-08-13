@@ -103,6 +103,8 @@ export interface Beat {
   actor?: string;
   effect?: "approach-player" | "retreat-to-point";
   target?: { x: number; y: number };
+  /** retreat destination as a room id — survives apartment swaps; wins over target */
+  room?: string;
 }
 
 export interface Scenario {
@@ -147,6 +149,8 @@ export interface Vibes {
   player?: string;
   /** per cast id */
   cast: Record<string, string>;
+  /** beat-condition overrides, beat id → "when" expression */
+  beats?: Record<string, string>;
 }
 
 /* ── Runtime events between the three modules ─────────────────────── */

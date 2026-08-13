@@ -481,7 +481,9 @@ export class DramaManager {
 
     for (const beat of this.scenario.beats) {
       if (this.fired.has(beat.id) || this.ended) continue;
-      if (!evaluateBeat(beat.when, ctx)) continue;
+      // director's notes may rewrite when a beat fires
+      const when = this.vibes.beats?.[beat.id]?.trim() || beat.when;
+      if (!evaluateBeat(when, ctx)) continue;
       this.fired.add(beat.id);
       this.fireBeat(beat);
       if (this.ended) break;
@@ -508,6 +510,7 @@ export class DramaManager {
             actor: beat.actor,
             effect: beat.effect,
             target: beat.target,
+            room: beat.room,
           });
         }
         if (beat.caption) this.emit({ kind: "caption", text: beat.caption });

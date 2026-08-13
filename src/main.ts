@@ -1,6 +1,7 @@
 import "./styles.css";
 import type { AvatarRecipe, DramaEvent, Pose, Reply } from "./types";
-import { archetypes, getScenario, listScenarios } from "./scenarios";
+import { applyApartment, archetypes, getApartment, getScenario, listApartments, listScenarios } from "./scenarios";
+import { validateBeatExpression, type BeatVocabulary } from "./drama/beats";
 import {
   loadConfig,
   saveConfig,
@@ -24,8 +25,11 @@ import { Panel } from "./panel/panel";
 import { DiceBearPortraits, meterPolarity } from "./panel/portraits";
 
 const cfg = loadConfig();
-const scenario = getScenario(cfg.scenario);
-document.title = scenario.title;
+const apartment = cfg.apartment !== "scenario" ? getApartment(cfg.apartment) : undefined;
+const scenario = apartment
+  ? applyApartment(getScenario(cfg.scenario), apartment)
+  : getScenario(cfg.scenario);
+document.title = apartment ? `${scenario.title} — ${apartment.title}` : scenario.title;
 
 /* ── world ──────────────────────────────────────────────────────── */
 const world = new World(
@@ -206,6 +210,34 @@ function showEnding(title: string, caption: string): void {
   sendBtn.disabled = true;
 }
 
+/**
+ * Where a retreat lands: the named room if this flat has it; in a swapped
+ * apartment without it, the room farthest from the guest (same dramatic
+ * shape — away); else the authored point (scenario's own flat).
+ */
+function retreatSpot(
+  room: string | undefined,
+  target: { x: number; y: number } | undefined,
+): { x: number; y: number } | undefined {
+  if (room) {
+    const t = world.roomTarget(room);
+    if (t) return t;
+    let best: { x: number; y: number } | undefined;
+    let bestD = -1;
+    for (const r of scenario.layout.rooms) {
+      const rt = world.roomTarget(r.id);
+      if (!rt) continue;
+      const d = Math.hypot(rt.x - world.player.x, rt.y - world.player.y);
+      if (d > bestD) {
+        bestD = d;
+        best = rt;
+      }
+    }
+    if (best) return best;
+  }
+  return target;
+}
+
 function applyPoses(values: Record<string, number>): void {
   for (const c of scenario.cast) {
     const bands = archetypes[c.archetype]?.poseBands ?? [];
@@ -244,9 +276,11 @@ drama.bus.on("event", (e: DramaEvent) => {
         case "stop":
           c.intent = undefined;
           break;
-        case "retreat-to-point":
-          c.intent = { kind: "point", x: e.target?.x ?? c.x, y: e.target?.y ?? c.y };
+        case "retreat-to-point": {
+          const spot = retreatSpot(e.room, e.target) ?? { x: c.x, y: c.y };
+          c.intent = { kind: "point", x: spot.x, y: spot.y };
           break;
+        }
       }
       break;
     }
@@ -295,15 +329,35 @@ sayInput.addEventListener("keydown", (e) => {
   e.stopPropagation();
 });
 window.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && document.activeElement !== sayInput && !drama.ended) {
+  if (e.key === "Enter" && !isTyping() && !drama.ended) {
     sayInput.focus();
     e.preventDefault();
   }
 });
 worldEl.addEventListener("pointerdown", () => sayInput.blur());
 
-bindMovement(world, () => document.activeElement === sayInput);
+/** While the settings drawer is open the keyboard belongs to the editor
+ *  (WASD must type into prompts, not walk); otherwise only a focused
+ *  field — the say box — captures it. */
+function isTyping(): boolean {
+  if (!settingsEl.classList.contains("hidden")) return true;
+  const el = document.activeElement;
+  return (
+    el instanceof HTMLInputElement ||
+    el instanceof HTMLTextAreaElement ||
+    el instanceof HTMLSelectElement ||
+    (el instanceof HTMLElement && el.isContentEditable)
+  );
+}
+bindMovement(world, isTyping);
 applyGuestControl();
+
+// every room must be walkable-to; a broken flat is a bug, not a vibe
+const layoutIssues = world.layoutProblems();
+if (layoutIssues.length) {
+  console.warn(`layout ${apartment?.id ?? scenario.id}:`, layoutIssues);
+  showCaption(`⚠ This flat is mis-built: ${layoutIssues[0]}`);
+}
 
 /* ── settings drawer ────────────────────────────────────────────── */
 const settingsEl = document.getElementById("settings")!;
@@ -355,6 +409,13 @@ function renderSettings(): void {
         .map((s) => `<option value="${s.id}" ${s.id === scenario.id ? "selected" : ""}>${s.title}</option>`)
         .join("")}
     </select>
+    <label>Apartment</label>
+    <select id="cfg-apartment">
+      <option value="scenario" ${cfg.apartment === "scenario" ? "selected" : ""}>The scenario's own flat</option>
+      ${listApartments()
+        .map((a) => `<option value="${a.id}" ${cfg.apartment === a.id ? "selected" : ""}>${a.title}</option>`)
+        .join("")}
+    </select>
     <details class="vibes" ${vibesHaveContent(drama.vibes) ? "open" : ""}>
       <summary>Tonight's vibe — director's notes (LLM brains read these)</summary>
       <label>The evening</label>
@@ -367,6 +428,15 @@ function renderSettings(): void {
         .join("\n")}
       <label>The guest</label>
       <textarea id="vibe-player" rows="2" placeholder="e.g. The guest is here to stir the pot and get someone to finally say it.">${escapeHtml(drama.vibes.player ?? "")}</textarea>
+      <div class="beats-head">Story beats — when they fire</div>
+      <div class="note">Conditions over ${scenario.cast.map((c) => `${c.id}.${c.meter.name}`).join(", ")} and tension (0–12), with earshot(${scenario.cast.map((c) => c.id).join("|")}). Blank or unchanged = the scenario's default.</div>
+      ${scenario.beats
+        .map(
+          (b) => `<label>${b.type === "ending" ? `ending — ${b.title ?? b.id}` : `${b.type} — ${b.id}`}</label>
+      <input type="text" class="beat-when" id="beat-${b.id}" value="${escapeHtml(drama.vibes.beats?.[b.id] ?? b.when)}" spellcheck="false" />`,
+        )
+        .join("\n")}
+      <div class="note error hidden" id="beats-error">Fix the highlighted beat conditions (hover one for the reason), or blank them to get the default back.</div>
     </details>
     <div class="check">
       <input type="checkbox" id="cfg-meters" ${cfg.showMeters ? "checked" : ""} />
@@ -381,6 +451,20 @@ function renderSettings(): void {
   const modelSelect = settingsEl.querySelector<HTMLSelectElement>("#cfg-omodel")!;
   const modelNote = settingsEl.querySelector<HTMLElement>("#cfg-onote")!;
   const urlInput = settingsEl.querySelector<HTMLInputElement>("#cfg-ourl")!;
+
+  // beat conditions are checked as you type — meter names and all
+  const beatVocab: BeatVocabulary = {
+    paths: new Set([...scenario.cast.map((c) => `${c.id}.${c.meter.name}`), "tension"]),
+    cast: new Set(scenario.cast.map((c) => c.id)),
+  };
+  for (const input of settingsEl.querySelectorAll<HTMLInputElement>("input.beat-when")) {
+    input.oninput = () => {
+      const err = validateBeatExpression(input.value, beatVocab);
+      input.classList.toggle("invalid", !!err);
+      input.title = err ?? "";
+      if (!err) settingsEl.querySelector("#beats-error")!.classList.add("hidden");
+    };
+  }
 
   function fillModels(models: string[]): void {
     const wanted = modelSelect.value || cfg.ollamaModel;
@@ -419,6 +503,28 @@ function renderSettings(): void {
   settingsEl.querySelector<HTMLButtonElement>("#cfg-cancel")!.onclick = () =>
     settingsEl.classList.add("hidden");
   settingsEl.querySelector<HTMLButtonElement>("#cfg-apply")!.onclick = () => {
+    // beat overrides gate the whole apply — nothing changes while one is broken
+    const beatOverrides: Record<string, string> = {};
+    let beatsInvalid = false;
+    for (const b of scenario.beats) {
+      const input = settingsEl.querySelector<HTMLInputElement>(`#beat-${b.id}`);
+      if (!input) continue;
+      const expr = input.value.trim();
+      const err = validateBeatExpression(expr, beatVocab);
+      input.classList.toggle("invalid", !!err);
+      if (err) {
+        input.title = err;
+        beatsInvalid = true;
+        continue;
+      }
+      if (expr && expr !== b.when) beatOverrides[b.id] = expr;
+    }
+    if (beatsInvalid) {
+      settingsEl.querySelector("#beats-error")!.classList.remove("hidden");
+      settingsEl.querySelector<HTMLDetailsElement>("details.vibes")!.open = true;
+      return;
+    }
+
     cfg.brain = settingsEl.querySelector<HTMLSelectElement>("#cfg-brain")!.value as Config["brain"];
     cfg.mode = settingsEl.querySelector<HTMLSelectElement>("#cfg-mode")!.value as Config["mode"];
     cfg.guest = settingsEl.querySelector<HTMLSelectElement>("#cfg-guest")!.value as Config["guest"];
@@ -431,10 +537,14 @@ function renderSettings(): void {
     const newKey = settingsEl.querySelector<HTMLInputElement>("#cfg-akey")!.value.trim();
     if (newKey) setAnthropicKey(newKey);
     const newScenario = settingsEl.querySelector<HTMLSelectElement>("#cfg-scenario")!.value;
+    const newApartment = settingsEl.querySelector<HTMLSelectElement>("#cfg-apartment")!.value;
     const scenarioChanged = newScenario !== cfg.scenario;
+    const apartmentChanged = newApartment !== cfg.apartment;
     cfg.scenario = newScenario;
+    cfg.apartment = newApartment;
     saveConfig(cfg);
     if (scenarioChanged) {
+      // vibes edits belong to the outgoing scenario's cast — discard, as before
       location.reload();
       return;
     }
@@ -449,9 +559,15 @@ function renderSettings(): void {
           ])
           .filter(([, v]) => v),
       ),
+      beats: Object.keys(beatOverrides).length ? beatOverrides : undefined,
     };
     saveVibes(scenario.id, vibes);
     drama.vibes = vibes;
+    if (apartmentChanged) {
+      // same evening, different flat — notes are saved, re-house and restart
+      location.reload();
+      return;
+    }
     drama.setBrain(makeBrain(cfg));
     drama.mode = cfg.mode;
     applyGuestControl();
@@ -463,6 +579,7 @@ function renderSettings(): void {
 
 settingsBtn.onclick = () => {
   if (settingsEl.classList.contains("hidden")) {
+    world.clearInput(); // a held WASD key must not keep the player walking
     renderSettings();
     settingsEl.classList.remove("hidden");
   } else {
@@ -515,10 +632,24 @@ requestAnimationFrame(frame);
 
 drama.start();
 
-function vibesHaveContent(v: { scenario?: string; player?: string; cast: Record<string, string> }): boolean {
-  return !!(v.scenario || v.player || Object.values(v.cast).some(Boolean));
+function vibesHaveContent(v: {
+  scenario?: string;
+  player?: string;
+  cast: Record<string, string>;
+  beats?: Record<string, string>;
+}): boolean {
+  return !!(
+    v.scenario ||
+    v.player ||
+    Object.values(v.cast).some(Boolean) ||
+    Object.keys(v.beats ?? {}).length
+  );
 }
 
 function escapeHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }

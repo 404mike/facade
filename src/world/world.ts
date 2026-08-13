@@ -162,6 +162,46 @@ export class World {
     return this.roomCenters.get(roomId);
   }
 
+  /**
+   * Boot-time layout invariants: every spawn stands on walkable ground and
+   * every room is reachable from the player's spawn (4-connected over the
+   * pathfinding grid, matching how characters actually move). Empty = sound.
+   */
+  layoutProblems(): string[] {
+    const problems: string[] = [];
+    for (const c of this.characters.values()) {
+      if (!this.walkable(c.x, c.y)) {
+        problems.push(`${c.id} spawns inside furniture or a wall at (${c.x}, ${c.y})`);
+      }
+    }
+    const start = this.nearestCell(this.player.x, this.player.y);
+    if (!start) return [...problems, "the player's spawn is nowhere near walkable ground"];
+    const seen = new Uint8Array(this.grid.length);
+    const queue = [start.row * this.cols + start.col];
+    seen[queue[0]] = 1;
+    while (queue.length) {
+      const i = queue.pop()!;
+      const col = i % this.cols;
+      const row = (i / this.cols) | 0;
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        if (!this.cellWalkable(col + dc, row + dr)) continue;
+        const ni = (row + dr) * this.cols + (col + dc);
+        if (!seen[ni]) {
+          seen[ni] = 1;
+          queue.push(ni);
+        }
+      }
+    }
+    for (const room of this.layout.rooms) {
+      const centre = this.roomCenters.get(room.id);
+      const cell = centre && this.nearestCell(centre.x, centre.y);
+      if (!cell || !seen[cell.row * this.cols + cell.col]) {
+        problems.push(`room "${room.id}" is not reachable from the player's spawn`);
+      }
+    }
+    return problems;
+  }
+
   hasRoom(roomId: string): boolean {
     return this.layout.rooms.some((r) => r.id === roomId);
   }

@@ -377,6 +377,26 @@ body.whispering #whisper-toggle { background: #4a4238; border-style: dashed; fon
   font-weight: 700;
   font-size: 13px;
 }
+#settings .beats-head {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1.5px dashed #4a4238;
+  font-weight: 700;
+  font-size: 13px;
+}
+#settings input.beat-when {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12.5px;
+}
+#settings input.invalid {
+  border-color: #b3402e;
+  background: #f9e6e0;
+}
+#settings .note.error {
+  color: #b3402e;
+  font-style: normal;
+  font-weight: 600;
+}
 #say:disabled {
   background: #e3dcc9;
   font-style: italic;

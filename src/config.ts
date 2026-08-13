@@ -13,6 +13,8 @@ export interface Config {
   ollamaUrl: string;
   showMeters: boolean;
   scenario: string;
+  /** "scenario" = the scenario's own flat, else an apartment id from apartments.json */
+  apartment: string;
   /** drama = authored gating; responsive = always answer, match the guest's tone */
   mode: NpcMode;
   /** human = keyboard + typing; ai = the guest is performed, watch the evening */
@@ -29,6 +31,7 @@ export const DEFAULTS: Config = {
   ollamaUrl: "http://localhost:11434",
   showMeters: true,
   scenario: "the-original-flat",
+  apartment: "scenario",
   mode: "drama",
   guest: "human",
 };
@@ -63,7 +66,7 @@ export function loadVibes(scenarioId: string): Vibes {
     const raw = localStorage.getItem(`facade.vibes.${scenarioId}`);
     if (!raw) return { cast: {} };
     const v = JSON.parse(raw) as Partial<Vibes>;
-    return { scenario: v.scenario, player: v.player, cast: v.cast ?? {} };
+    return { scenario: v.scenario, player: v.player, cast: v.cast ?? {}, beats: v.beats };
   } catch {
     return { cast: {} };
   }

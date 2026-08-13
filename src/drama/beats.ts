@@ -45,6 +45,50 @@ function lex(src: string): Tok[] {
 }
 
 export function evaluateBeat(expr: string, ctx: BeatContext): boolean {
+  try {
+    return evaluateBeatStrict(expr, ctx);
+  } catch (err) {
+    console.warn(err);
+    return false;
+  }
+}
+
+/**
+ * The identifiers a scenario actually has, for editor-side validation:
+ * meter paths like "trip.aggression" (plus "tension") and earshot() cast ids.
+ */
+export interface BeatVocabulary {
+  paths: Set<string>;
+  cast: Set<string>;
+}
+
+/**
+ * Syntax-check an expression for the beat editor; returns the problem, or
+ * null if the expression is sound. Blank means "use the scenario default"
+ * and is always fine. With a vocabulary, unknown meters/cast are errors too
+ * (at play time they'd just evaluate to NaN/false, silently).
+ */
+export function validateBeatExpression(expr: string, vocab?: BeatVocabulary): string | null {
+  if (!expr.trim()) return null;
+  const ctx: BeatContext = {
+    value: (path) => {
+      if (vocab && !vocab.paths.has(path)) throw new Error(`unknown meter "${path}"`);
+      return 0;
+    },
+    earshot: (castId) => {
+      if (vocab && !vocab.cast.has(castId)) throw new Error(`unknown cast id "${castId}"`);
+      return false;
+    },
+  };
+  try {
+    evaluateBeatStrict(expr, ctx);
+    return null;
+  } catch (err) {
+    return (err instanceof Error ? err.message : String(err)).replace(/^beat expression: /, "");
+  }
+}
+
+function evaluateBeatStrict(expr: string, ctx: BeatContext): boolean {
   const toks = lex(expr);
   let pos = 0;
   const peek = () => toks[pos];
@@ -119,10 +163,7 @@ export function evaluateBeat(expr: string, ctx: BeatContext): boolean {
     return v;
   }
 
-  try {
-    return or();
-  } catch (err) {
-    console.warn(err);
-    return false;
-  }
+  const result = or();
+  if (pos < toks.length) throw new Error(`beat expression: unexpected "${toks[pos].v}" after the expression`);
+  return result;
 }

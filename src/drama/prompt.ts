@@ -1,5 +1,21 @@
-import type { EarshotState, Scenario, Vibes } from "../types";
+import type { EarshotState, Layout, Scenario, Vibes } from "../types";
 import { archetypes } from "../scenarios";
+
+/** The flat as the characters know it: rooms, move ids, and what opens onto what. */
+function floorPlan(layout: Layout): string {
+  return layout.rooms
+    .map((room) => {
+      const linked = [
+        ...new Set(
+          layout.doors
+            .filter((d) => d.between.includes(room.id))
+            .map((d) => (d.between[0] === room.id ? d.between[1] : d.between[0])),
+        ),
+      ].map((id) => layout.rooms.find((r) => r.id === id)?.name ?? id);
+      return `- ${room.name} (move id: ${room.id}) — opens onto ${linked.join(", ") || "nothing"}`;
+    })
+    .join("\n");
+}
 
 export function camelKey(castId: string, meterName: string): string {
   return castId + meterName[0].toUpperCase() + meterName.slice(1);
@@ -100,6 +116,10 @@ ${scenario.secrets.map((s) => `- ${s}`).join("\n")}
 ## The cast
 ${bibles}
 
+## The flat
+The characters live here — they know every room and what connects to what:
+${floorPlan(scenario.layout)}
+
 ## Right now
 Tension is ${state.tension}/10.
 The guest ("${scenario.player.name}") is in the ${earshot.playerRoom}${whispering ? " and is WHISPERING — only characters marked as hearing may respond" : ""}.
@@ -130,7 +150,7 @@ ${
 - Match the guest's register: meet warmth with warmth, jokes with play, needling with needling, hostility head-on. The conversation's tone is set by the guest; the characters keep their voices but mirror its direction, positive or negative.`
       : `- 1 or 2 replies maximum. Only characters who CAN hear the guest may speak. It is fine for a second character in earshot to react to the first.`
 }
-- Characters move only when it fits who they are right now: talked into it, curious, playing host, or looming. An invitation can be declined — refusal happens in the line, with "move":"none". Being led somewhere private is a big step: ${scenario.cast
+- Characters move only when it fits who they are right now: talked into it, curious, playing host, looming — or pointedly getting away. They know the flat (see "The flat" above) and never invent rooms. Asked to come along somewhere, a willing character answers in the line and sets "move" to that room's id. Asked for space — "leave us alone", "give me a minute with her" — a character who obliges says so in their own way and sets "move" to a DIFFERENT room, one the guest is NOT in; one who won't oblige stays put and makes that felt. An invitation can be declined — refusal happens in the line, with "move":"none". Being led somewhere private is a big step: ${scenario.cast
     .map((c) => c.name)
     .join(" and ")} know exactly what it means to be got on their own.
 - Meter values are DELTAS in [-2,2] applied to the current values; 0 means unchanged. When the guest's line clearly lands on a rise/fall trigger, move that meter — at least ±1. All zeroes is only right when the line genuinely lands on nothing.
@@ -170,6 +190,9 @@ export function buildGuestPrompt(
 ${scenario.summary}
 Relationship between the hosts: ${scenario.relationship}.${vibes?.scenario?.trim() ? `\nDirector's note for the evening: ${vibes.scenario.trim()}` : ""}
 The guest tonight is ${persona}.
+
+## The flat
+${floorPlan(scenario.layout)}
 
 ## Right now
 The guest is in the ${earshot.playerRoom}. Tension in the flat is ${state.tension}/10.
