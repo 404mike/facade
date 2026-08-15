@@ -148,7 +148,7 @@ ${
       : responsive
       ? `- EVERY character who CAN hear the guest replies this turn — nobody goes quiet, however tense or awkward things are. One reply each, in earshot order.
 - Match the guest's register: meet warmth with warmth, jokes with play, needling with needling, hostility head-on. The conversation's tone is set by the guest; the characters keep their voices but mirror its direction, positive or negative.`
-      : `- 1 or 2 replies maximum. Only characters who CAN hear the guest may speak. It is fine for a second character in earshot to react to the first.`
+      : `- 1 or 2 replies maximum${hearers.length > 2 ? " (a third is fine when it earns its place)" : ""}. Only characters who CAN hear the guest may speak. It is fine for another character in earshot to react to the first — and quiet characters should get their turn: don't let the same two voices carry every exchange.`
 }
 - Characters move only when it fits who they are right now: talked into it, curious, playing host, looming — or pointedly getting away. They know the flat (see "The flat" above) and never invent rooms. Asked to come along somewhere, a willing character answers in the line and sets "move" to that room's id. Asked for space — "leave us alone", "give me a minute with her" — a character who obliges says so in their own way and sets "move" to a DIFFERENT room, one the guest is NOT in; one who won't oblige stays put and makes that felt. An invitation can be declined — refusal happens in the line, with "move":"none". Being led somewhere private is a big step: ${scenario.cast
     .map((c) => c.name)

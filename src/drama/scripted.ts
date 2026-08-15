@@ -290,7 +290,8 @@ export class ScriptedBrain implements DramaBrain {
       if (named) primary = c;
     }
     if (sore) bump("tension", 1);
-    primary ??= audible[0];
+    // nobody triggered: rotate the floor so the third voice gets turns too
+    primary ??= audible[this.counter % Math.max(1, audible.length)];
     if (!primary) return { replies: [], meters };
 
     // read the band from the *system prompt's* stated value + our delta
@@ -320,9 +321,9 @@ export class ScriptedBrain implements DramaBrain {
         : { speaker: primary.id, line: REFUSE_LINES[primary.kind], emotion: "flat" };
     }
 
-    const other = audible.find((c) => c !== primary);
+    const others = audible.filter((c) => c !== primary);
     if (turn.responsive) {
-      // responsive mode: everyone in earshot answers, matching the guest's tone
+      // responsive mode: EVERYONE in earshot answers, matching the guest's tone
       const v = valenceOf(line);
       const bandFor = (kind: MeterKind): "low" | "mid" | "high" =>
         kind === "hostile"
@@ -336,15 +337,17 @@ export class ScriptedBrain implements DramaBrain {
           emotion: primary.emotions[band2],
         };
       }
-      if (other) {
+      others.forEach((other, i) => {
         const band2 = bandFor(other.kind);
         replies.push({
           speaker: other.id,
-          line: other.lines[band2][(this.counter + 1) % other.lines[band2].length],
+          line: other.lines[band2][(this.counter + 1 + i) % other.lines[band2].length],
           emotion: other.emotions[band2],
         });
-      }
-    } else if (other && (provoked || warm) && Math.abs(meters[primary.key] ?? 0) >= 2) {
+      });
+    } else if (others.length && (provoked || warm) && Math.abs(meters[primary.key] ?? 0) >= 2) {
+      // a line that lands hard draws a reaction — rotate who rises to it
+      const other = others[this.counter % others.length];
       const otherStated = new RegExp(`\\(${other.key}\\) is now (\\d+)`).exec(turn.system);
       const otherVal = otherStated ? parseInt(otherStated[1], 10) : 3;
       const otherBand = otherVal >= 10 ? "crisis" : otherVal >= 7 ? "high" : otherVal >= 4 ? "mid" : "low";

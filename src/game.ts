@@ -452,15 +452,18 @@ function renderSettings(): void {
     </select>
     <details class="vibes" ${vibesHaveContent(drama.vibes) ? "open" : ""}>
       <summary>Tonight's vibe — director's notes (LLM brains read these)</summary>
-      <label>The evening</label>
+      <div class="vibes-tools">
+        <button type="button" id="vibes-clear-all" class="ghost mini" title="Blank every note below — personalities fall back to the authored characters (takes effect on Apply)">Clear all notes</button>
+      </div>
+      <label class="vibe-label">The evening <button type="button" class="mini-clear" data-clear="vibe-scenario" title="Blank this note (takes effect on Apply)">✕</button></label>
       <textarea id="vibe-scenario" rows="2" placeholder="e.g. A storm outside keeps flickering the lights; everyone is pretending harder than usual.">${escapeHtml(drama.vibes.scenario ?? "")}</textarea>
       ${scenario.cast
         .map(
-          (c) => `<label>${c.name}</label>
+          (c) => `<label class="vibe-label">${c.name} <button type="button" class="mini-clear" data-clear="vibe-${c.id}" title="Blank ${c.name}'s personality note — back to the authored character (takes effect on Apply)">✕</button></label>
       <textarea id="vibe-${c.id}" rows="2" placeholder="e.g. ${c.name} is spoiling for it tonight.">${escapeHtml(drama.vibes.cast[c.id] ?? "")}</textarea>`,
         )
         .join("\n")}
-      <label>The guest</label>
+      <label class="vibe-label">The guest <button type="button" class="mini-clear" data-clear="vibe-player" title="Blank this note (takes effect on Apply)">✕</button></label>
       <textarea id="vibe-player" rows="2" placeholder="e.g. The guest is here to stir the pot and get someone to finally say it.">${escapeHtml(drama.vibes.player ?? "")}</textarea>
       <div class="beats-head">Story beats — when they fire</div>
       <div class="note">Conditions over ${scenario.cast.map((c) => `${c.id}.${c.meter.name}`).join(", ")} and tension (0–12), with earshot(${scenario.cast.map((c) => c.id).join("|")}). Blank or unchanged = the scenario's default.</div>
@@ -500,6 +503,22 @@ function renderSettings(): void {
       if (!err) settingsEl.querySelector("#beats-error")!.classList.add("hidden");
     };
   }
+
+  // clearing personalities: one note, or the whole slate (persists on Apply)
+  for (const btn of settingsEl.querySelectorAll<HTMLButtonElement>("button.mini-clear")) {
+    btn.onclick = () => {
+      const area = settingsEl.querySelector<HTMLTextAreaElement>(`#${btn.dataset.clear}`);
+      if (area) {
+        area.value = "";
+        area.focus();
+      }
+    };
+  }
+  settingsEl.querySelector<HTMLButtonElement>("#vibes-clear-all")!.onclick = () => {
+    for (const area of settingsEl.querySelectorAll<HTMLTextAreaElement>("details.vibes textarea")) {
+      area.value = "";
+    }
+  };
 
   function fillModels(models: string[]): void {
     const wanted = modelSelect.value || cfg.ollamaModel;

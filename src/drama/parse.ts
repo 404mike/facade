@@ -41,9 +41,12 @@ export function parseBrainJson(
     return normalizeRoom(v, rooms);
   };
 
+  // with a bigger cast in earshot, every hearer may legitimately reply
+  // (responsive mode demands it) — never silently drop the third voice
+  const maxReplies = Math.min(4, Math.max(2, speakers.length));
   const replies: BrainResult["replies"] = [];
   if (Array.isArray(obj.replies)) {
-    for (const r of obj.replies.slice(0, 3)) {
+    for (const r of obj.replies.slice(0, 6)) {
       const rec = r as { speaker?: unknown; line?: unknown; emotion?: unknown; move?: unknown };
       const speaker = String(rec.speaker ?? "").toLowerCase();
       let line = String(rec.line ?? "").trim();
@@ -62,7 +65,7 @@ export function parseBrainJson(
         if (prev && move && !prev.move) prev.move = move;
         continue;
       }
-      if (replies.length >= 2) continue;
+      if (replies.length >= maxReplies) continue;
       replies.push({
         speaker,
         line: line.length > 220 ? line.slice(0, 217) + "…" : line,

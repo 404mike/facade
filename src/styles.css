@@ -395,6 +395,19 @@ body.whispering #whisper-toggle { background: #4a4238; border-style: dashed; fon
   font-weight: 700;
   font-size: 13px;
 }
+#settings .vibes-tools { margin-top: 8px; text-align: right; }
+#settings button.mini { font-size: 11.5px; padding: 3px 10px; border-width: 1.5px; }
+#settings .vibe-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#settings button.mini-clear {
+  font-size: 11px;
+  line-height: 1;
+  padding: 2px 7px;
+  background: #ece4d2;
+  color: #6d6156;
+  border: 1.5px solid #a89a86;
+  border-radius: 6px;
+}
+#settings button.mini-clear:hover { color: #b3402e; border-color: #b3402e; }
 #settings .beats-head {
   margin-top: 12px;
   padding-top: 8px;
